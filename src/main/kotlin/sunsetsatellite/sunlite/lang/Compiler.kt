@@ -771,7 +771,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
 
     override fun visitTupleExpr(expr: Expr.Tuple) {
         val f = Expr.Variable(Token.identifier("tupleOf", expr.getLine(), expr.getFile()))
-        val call = Expr.Call(f, Token.identifier("<tuple literal>", expr), expr.expr, listOf())
+        val call = Expr.Call(f, Token.identifier("<tuple literal>", expr), expr.exprs, listOf())
         visitCallExpr(call)
     }
 

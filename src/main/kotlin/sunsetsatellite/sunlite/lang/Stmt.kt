@@ -51,7 +51,8 @@ abstract class Stmt : Element {
 
     data class Destruct(val vars: List<Param>, var collection: Expr?, val modifier: FieldModifier) : Stmt(), VirtualStmt {
         override fun <R> accept(visitor: Visitor<R>): R {
-            throw IllegalStateException("Stmt.Destruct is a VirtualStmt and cannot be visited.")
+			return Unit as R
+            //throw IllegalStateException("Stmt.Destruct is a VirtualStmt and cannot be visited.")
         }
 
         override fun getLine(): Int {

@@ -28,8 +28,8 @@ class TypeChecker(val sunlite: Sunlite, val vm: VM?) : Expr.Visitor<Unit>, Stmt.
         runtime: Boolean = false,
         token: Token? = null
     ): Boolean {
-        if (Sunlite.debug) {
-            //sunlite.printInfo("Checking if type '$expected' matches '$actual' at '${token?.lexeme ?: "<runtime>"}'")
+        if (Sunlite.logTypeChecks) {
+            sunlite.printDebug("Type '$expected' matches '$actual' at '${token?.lexeme ?: "<runtime>"}'?")
         }
         val valid = Type.contains(actual, expected, if(runtime) vm else null, sunlite)
         if(expected is Type.Parameter && actual != Type.UNKNOWN && runtime) return true
@@ -222,7 +222,7 @@ class TypeChecker(val sunlite: Sunlite, val vm: VM?) : Expr.Visitor<Unit>, Stmt.
     }
 
     override fun visitTupleExpr(expr: Expr.Tuple) {
-        expr.expr.forEach { check(it) }
+        expr.exprs.forEach { check(it) }
     }
 
     override fun visitMultiSetExpr(expr: Expr.MultiSet) {

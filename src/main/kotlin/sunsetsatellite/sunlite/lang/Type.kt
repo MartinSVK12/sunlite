@@ -233,8 +233,11 @@ abstract class Type {
 
     class Parameter(var param: String) : Singular(PrimitiveType.GENERIC, param) {
 
-        constructor(name: Token) : this(name.lexeme) {
-            this.param = name.lexeme
+		var token: Token? = null
+
+        constructor(token: Token) : this(token.lexeme) {
+			this.token = token
+            this.param = token.lexeme
         }
 
         override fun getName(): String {

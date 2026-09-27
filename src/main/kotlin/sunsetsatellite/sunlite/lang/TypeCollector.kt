@@ -490,7 +490,7 @@ class TypeCollector(val sunlite: Sunlite, val natives: NativesContainer) : Stmt.
     }
 
     override fun visitTupleExpr(expr: Expr.Tuple) {
-        expr.expr.forEach { it.accept(this) }
+        expr.exprs.forEach { it.accept(this) }
     }
 
     override fun visitMultiSetExpr(expr: Expr.MultiSet) {

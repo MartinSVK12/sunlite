@@ -212,10 +212,12 @@ class Scanner(private var source: String, val sunlite: Sunlite) {
 
     private fun addToken(type: TokenType, literal: Any?) {
         var text = source.substring(start, current)
-        if(type == TokenType.IDENTIFIER && text.startsWith("std::")){
+	    var lit = literal
+        if(type == IDENTIFIER && text.startsWith("std::")){
+	        lit = text
             text = "sunlite::stdlib::"+text.removePrefix("std::")
         }
-        tokens.add(Token(type, text, literal, line, currentFile, Token.Position(lineStart, lineCurrent)))
+        tokens.add(Token(type, text, lit, line, currentFile, Token.Position(lineStart, lineCurrent)))
     }
 
     private fun string() {
@@ -265,6 +267,13 @@ class Scanner(private var source: String, val sunlite: Sunlite) {
                     return
                 }
                 advance()
+	            if(peek() == '\"'){
+		            tokens.add(Token(STRING, "", "", line, currentFile, Token.Position(lineStart, lineCurrent)))
+		            sb.clear()
+		            sb.append(peek())
+		            advance()
+		            return
+	            }
                 sb.clear()
             }
 

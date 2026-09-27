@@ -59,7 +59,7 @@ class ArrayList implements List {
 
     init(arr: Array) {
         _a = arrayOf(<Generic<T>> sizeOf(arr));
-        Arrays.forEach(arr,func(o){ this.add(o); });
+        arr.forEach(func(o: Generic<T>){ this.add(o); });
     }
 
     override func size(): Int { return _l; }

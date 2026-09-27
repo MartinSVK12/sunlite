@@ -518,13 +518,13 @@ abstract class Expr : Element {
         }
     }
 
-    data class Tuple(val expr: List<Expr>, val paren: Token) : Expr() {
+    data class Tuple(val exprs: List<Expr>, val paren: Token) : Expr() {
         override fun <R> accept(visitor: Visitor<R>): R? {
             return visitor.visitTupleExpr(this)
         }
 
         override fun getExprType(): Type {
-            return Type.ofTuple(expr.map { it.getExprType() })
+            return Type.ofTuple(exprs.map { it.getExprType() })
         }
 
         override fun getLine(): Int {

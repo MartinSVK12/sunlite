@@ -201,7 +201,7 @@ class SymbolFinder(val name: String?, val line: Int, val column: Int) : Expr.Vis
     }
 
     override fun visitTupleExpr(expr: Expr.Tuple) {
-        expr.expr.forEach { it.accept(this) }
+        expr.exprs.forEach { it.accept(this) }
     }
 
     override fun visitMultiSetExpr(expr: Expr.MultiSet) {

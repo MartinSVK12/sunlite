@@ -44,7 +44,9 @@ class SLModule(
     fun runModule(vm: VM) {
         if(!initialized && !empty && initializer != null){
             initialized = true
-            vm.sunlite.printDebug("Activating module: '${this.name}'.")
+	        if(debug) {
+		        vm.sunlite.printDebug("Activating module: '${this.name}'.")
+	        }
             vm.internalCall(initializer!!)
         } else if(!initialized) {
             initialized = true
@@ -64,7 +66,9 @@ class SLModule(
     }
 
     fun loadModule(vm: VM) {
-        vm.sunlite.printDebug("Loading module: '${this.name}'.")
+		if(debug){
+			vm.sunlite.printDebug("Loading module: '${this.name}'.")
+		}
         if(initializer == null && !empty){
             if(loader != null){
                 //todo:

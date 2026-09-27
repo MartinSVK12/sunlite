@@ -1676,7 +1676,21 @@ class Parser(
                                 type = valueType.returnType
                             }
                         }
-                        return MultiSet(expr.expr, value, previous(), type)
+	                    expr.exprs.forEach {
+							when(it){
+								is Variable -> {
+									if (it.constant) {
+										throw error(equals, "Cannot reassign constant '${it.name.lexeme}: ${it.type}'.")
+									}
+								}
+								is Get -> {
+									if (it.constant) {
+										throw error(equals, "Cannot reassign constant '${it.name.lexeme}: ${it.type}'.")
+									}
+								}
+							}
+	                    }
+                        return MultiSet(expr.exprs, value, previous(), type)
                     }
 
                     else -> error(equals, "Invalid assignment target.")

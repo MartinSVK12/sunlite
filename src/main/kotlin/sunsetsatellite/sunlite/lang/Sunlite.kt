@@ -26,7 +26,7 @@ class Sunlite(val args: Array<String>) {
     var breakpoints: MutableMap<String, IntArray> = mutableMapOf()
 
     var uninitialized: Boolean = true
-    lateinit var vm: VM
+	lateinit var vm: VM
     var collector: TypeCollector? = null
 
     // file path -> file contents as text
@@ -56,6 +56,7 @@ class Sunlite(val args: Array<String>) {
         logToStdout = ranFromMain
         tickMode = false
         noTypeChecks = false
+	    logTypeChecks = false
         compileOnly = false
         compileDeps = false
         showDisassembly = false
@@ -104,6 +105,7 @@ class Sunlite(val args: Array<String>) {
                         "stdout" -> logToStdout = true
                         "tick" -> tickMode = true
                         "noTypes" -> noTypeChecks = true
+	                    "logTypes" -> logTypeChecks = true
                         "compile" -> compileOnly = true
                         "compileDeps" -> compileDeps = true
                         "asm" -> showDisassembly = true
@@ -128,6 +130,7 @@ class Sunlite(val args: Array<String>) {
                         "stdout" -> logToStdout = true
                         "tick" -> tickMode = true
                         "noTypes" -> noTypeChecks = true
+	                    "logTypes" -> logTypeChecks = true
                         "compile" -> compileOnly = true
                         "compileDeps" -> compileDeps = true
                         "asm" -> showDisassembly = true
@@ -150,86 +153,122 @@ class Sunlite(val args: Array<String>) {
     }
 
     fun parse(code: String? = null): ParsedData {
+	    autoImported["sunlite::stdlib::object"] = listOf("Object")
+	    autoImported["sunlite::stdlib::exception"] = listOf("Exception")
+	    autoImported["sunlite::stdlib::string"] = listOf("Strings")
+	    autoImported["sunlite::stdlib::enums"] = listOf("Enum")
+	    autoImported["sunlite::stdlib::array"] = listOf("Arrays", "ArrayIterator")
+
         instance = this
-        compileStep = 0
 
-        val filePath = args[0]
-        path.addAll(args[1].split(";"))
+	    compileStep = 0
 
-        val data: String = code ?: readFunction.apply(filePath)
+	    val path = args[0]
+	    this.path.addAll(args[1].split(";"))
 
-        val scanner = Scanner(data, this)
-        val tokens: List<Token> = scanner.scanTokens(filePath)
+	    val source: String = code ?: readFunction.apply(path)
 
-        val nativesObj = BasicNativesContainer()
-        natives.registerNatives(nativesObj)
+	    val nativesObj = BasicNativesContainer()
+	    natives.registerNatives(nativesObj)
 
-        collector = TypeCollector(this, nativesObj)
+	    val scanner = Scanner(source, this)
+	    val tokens: List<Token> = scanner.scanTokens(path)
 
-        var parser = Parser(tokens, this, true)
-        var statements: MutableList<Stmt> = parser.start(filePath).toMutableList()
+	    collector = TypeCollector(this, nativesObj)
 
-        repeat(MAX_COMPILE_STEP) {
-            collector?.collect(statements, filePath, compileStep)
-            compileStep++
-            imports.clear()
+	    var parser = Parser(tokens, this, true)
+	    var statements: MutableList<Stmt> = parser.start(path).toMutableList()
 
-            parser = Parser(tokens, this, true)
-            statements = parser.start(filePath).toMutableList()
-        }
+	    repeat(MAX_COMPILE_STEP) {
+		    collector?.collect(statements, path, compileStep)
+		    compileStep++
+		    imports.clear()
 
-        val allStatements: MutableList<Stmt> = mutableListOf()
-        includes.values.sortedBy { it.first }.reversed().forEach { allStatements.addAll(it.second) }
-        allStatements.addAll(statements)
+		    parser = Parser(tokens, this, true)
+		    statements = parser.start(path).toMutableList()
+	    }
 
+	    val allStatements: MutableList<Stmt> = mutableListOf()
+	    includes.values.sortedBy { it.first }.reversed().forEach { allStatements.addAll(it.second) }
+	    allStatements.addAll(statements)
 
-        // Stop if there was a type collection error.
-        //if (hadError) return null
+	    if (!noTypeChecks) {
+		    val checker = TypeChecker(this, null)
+		    checker.check(statements)
+	    }
 
-        if (!noTypeChecks) {
-            val checker = TypeChecker(this, null)
-            checker.check(statements)
-        }
+	    compileStep++
 
-        compileStep++
+	    val compiler = Compiler(this, null, null)
 
-        // Stop if there was a type error.
-        //if (hadError) return null
+	    val modules: MutableMap<String, SLModuleObj> = mutableMapOf()
 
-        val compiler = Compiler(this, null, null)
+	    imports.forEach { import ->
+		    val paths = import.key.split("::").toMutableList()
+		    var name = paths.removeLast()
+		    if(name == "*"){
+			    name = paths.removeLast()
+		    }
+		    val path = paths.joinToString("::")
+		    val func = Compiler(this, null, null)
+			    .compileModule(
+				    import.value.second!!,
+				    path,
+				    "<module '$path::$name'>"
+			    )
+		    if(path.isEmpty()){
+			    modules[name] = SLModuleObj(SLModule(
+				    name,
+				    Path("."),
+				    false,
+				    initializer = SLClosureObj(SLClosure(func))
+			    ))
+		    }
+		    if(paths.isNotEmpty()){
+			    val p = mutableListOf<String>()
+			    var current: SLModule = modules.computeIfAbsent(paths.first()) {
+				    SLModuleObj(SLModule(
+					    paths.first(),
+					    Path("."),
+					    true
+				    ))
+			    }.value
+			    p.add(paths.removeFirst())
+			    paths.forEach {
+				    p.add(it)
+				    current = current.env.computeIfAbsent(it) {
+					    SLModuleObj(SLModule(
+						    it,
+						    Path(p.joinToString("/")),
+						    true
+					    ))
+				    }.value as SLModule
+			    }
+			    p.add(name)
+			    current.env.computeIfAbsent(name) {
+				    SLModuleObj(SLModule(
+					    name,
+					    Path(p.joinToString("/")),
+					    false,
+					    initializer = SLClosureObj(SLClosure(func))
+				    ))
+			    }
+		    }
+	    }
 
-        val program: SLFunction = compiler.compile(
-            FunctionType.CHUNK,
-            arrayOf(FunctionModifier.CHUNK),
-            Type.NIL,
-            listOf(),
-            listOf(),
-            allStatements,
-	        filePath
-        )
+	    val program = compiler.compile(
+		    FunctionType.CHUNK,
+		    arrayOf(FunctionModifier.CHUNK),
+		    Type.NIL,
+		    listOf(),
+		    listOf(),
+		    allStatements,
+		    path
+	    )
 
-        compileStep++
+	    compileStep++
 
-        // Stop if there was a compilation error.
-        //if (hadError) return null
-
-        return ParsedData(tokens, allStatements, collector!!)
-    }
-
-    fun compile(statements: List<Stmt>): SLFunction {
-        val filePath = args[0]
-        path.addAll(args[1].split(";"))
-
-        val compiler = Compiler(this, vm, null)
-        return compiler.compile(
-            FunctionType.FUNCTION,
-            arrayOf(FunctionModifier.NORMAL),
-            Type.NIL,
-            listOf(),
-            listOf(),
-            statements,
-            filePath
-        )
+		return ParsedData(tokens, statements, collector!!)
     }
 
     @Throws(IOException::class)
@@ -309,7 +348,7 @@ class Sunlite(val args: Array<String>) {
             if (showTokens) {
                 printDebug("Tokens: ")
                 printDebug("-----")
-                tokens.forEach { printDebug("${it.lexeme} ${it.type}") }
+                tokens.forEach { printDebug("( ${it.lexeme} ) (${it.literal ?: "<null>"}) (${it.type})") }
                 printDebug("-----")
                 printDebug()
             }
@@ -554,6 +593,7 @@ class Sunlite(val args: Array<String>) {
     }
 
     fun error(token: Token, message: String) {
+		if(compileStep < MAX_COMPILE_STEP) return
         compilerDataReceivers.forEach { it.error(CompilerError(token, message)) }
         if (token.type == TokenType.EOF) {
             reportError(token.line, " at end", message, token.file, token.pos)
@@ -700,6 +740,9 @@ class Sunlite(val args: Array<String>) {
 
         @JvmStatic
         var noTypeChecks = false
+
+	    @JvmStatic
+	    var logTypeChecks = false
 
         @JvmStatic
         var ranFromMain = false

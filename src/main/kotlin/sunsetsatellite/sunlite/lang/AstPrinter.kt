@@ -106,7 +106,7 @@ object AstPrinter : Expr.Visitor<String>, Stmt.Visitor<String> {
     }
 
     override fun visitTupleExpr(expr: Expr.Tuple): String {
-        return "(tuple literal ${parenthesizeList("elements", expr.expr)})"
+        return "(tuple literal ${parenthesizeList("elements", expr.exprs)})"
     }
 
     override fun visitMultiSetExpr(expr: Expr.MultiSet): String {

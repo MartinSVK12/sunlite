@@ -21,8 +21,8 @@ enum class TokenType {
     COLON_COLON(MULTI_CHAR),
 
     // Literals
-    IDENTIFIER(LITERALS), STRING(LITERALS), BYTE(LITERALS), SHORT(LITERALS), INT(LITERALS), LONG(LITERALS),
-    FLOAT(LITERALS), DOUBLE(LITERALS),
+    IDENTIFIER(LITERALS), STRING(LITERALS), BYTE(LITERALS, NUMBERS), SHORT(LITERALS, NUMBERS), INT(LITERALS, NUMBERS), LONG(LITERALS, NUMBERS),
+    FLOAT(LITERALS, NUMBERS), DOUBLE(LITERALS, NUMBERS),
 
     // Control Keywords
     AND(KEYWORDS, CONTROL), ELSE(KEYWORDS, CONTROL), FOR(KEYWORDS, CONTROL),
@@ -64,11 +64,15 @@ enum class TokenType {
         this.groups = listOf(group)
     }
 
+	fun contains(vararg g: TokenGroup): Boolean {
+		return groups.containsAll(g.toList())
+	}
 
     enum class TokenGroup {
         SINGLE_CHAR,
         MULTI_CHAR,
         LITERALS,
+	    NUMBERS,
         KEYWORDS,
         CONTROL,
         MODIFIERS,
