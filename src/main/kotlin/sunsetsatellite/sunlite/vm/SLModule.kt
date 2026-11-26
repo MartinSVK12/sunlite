@@ -1,17 +1,12 @@
 package sunsetsatellite.sunlite.vm
 
 import sunsetsatellite.sunlite.lang.Sunlite
-import sunsetsatellite.sunlite.lang.Sunlite.Companion.debug
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Path
 import kotlin.io.path.Path
-import kotlin.io.path.exists
-import kotlin.io.path.isDirectory
-import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.nameWithoutExtension
-import kotlin.io.path.notExists
 
 class SLModule(
     val name: String,
@@ -25,7 +20,7 @@ class SLModule(
     var initialized = false
 
     fun findModule(vm: VM, name: String): AnySLValue? {
-        if(debug){
+        if(vm.sunlite.debug){
             vm.sunlite.printDebug("Finding module: '$name' in '${this.name}'.")
         }
         loadModule(vm)
@@ -44,7 +39,7 @@ class SLModule(
     fun runModule(vm: VM) {
         if(!initialized && !empty && initializer != null){
             initialized = true
-	        if(debug) {
+	        if(vm.sunlite.debug) {
 		        vm.sunlite.printDebug("Activating module: '${this.name}'.")
 	        }
             vm.internalCall(initializer!!)
@@ -66,7 +61,7 @@ class SLModule(
     }
 
     fun loadModule(vm: VM) {
-		if(debug){
+		if(vm.sunlite.debug){
 			vm.sunlite.printDebug("Loading module: '${this.name}'.")
 		}
         if(initializer == null && !empty){

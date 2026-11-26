@@ -845,70 +845,52 @@ class Sunlite(val args: Array<String>) {
 
     companion object {
 
-        @JvmStatic
-        var debug: Boolean = false
-
-        @JvmStatic
-        var showTypeCollection: Boolean = false
-
-        @JvmStatic
-        var showAST: Boolean = false
-
-        @JvmStatic
-        var showTokens: Boolean = false
-
-        @JvmStatic
-        var showDisassembly: Boolean = false
-
-        @JvmStatic
-        var showOtherDisassembly: Boolean = false
-
-        @JvmStatic
-        var showOtherAST: Boolean = false
-
-        @JvmStatic
-        var bytecodeDebug: Boolean = false
-
-        @JvmStatic
-        var stacktrace: Boolean = false
-
-        @JvmStatic
-        var warnStacktrace: Boolean = false
-
-        @JvmStatic
-        var script: Boolean = false
-
-        @JvmStatic
-        var logToStdout = false
-
-        @JvmStatic
-        var tickMode = false
-
-	    @JvmStatic
-	    var dontRun = false
-
-        @JvmStatic
-        var noTypeChecks = false
-
-	    @JvmStatic
-	    var logTypeChecks = false
-
-        @JvmStatic
-        var ranFromMain = false
-
-        @JvmStatic
-        var compileOnly = false
-
-        @JvmStatic
-        var compileDeps = false
-
-        const val MAX_COMPILE_STEP = 10;
+	    const val MAX_COMPILE_STEP = 10;
 
         @JvmStatic
         @Throws(IOException::class)
         fun main(args: Array<String>) {
-            ranFromMain = true
-	        Sunlite(args).start()
+	        val sunlite = Sunlite(args)
+	        sunlite.ranFromMain = true
+	        sunlite.start()
         }
     }
+
+    var debug: Boolean = false
+
+	var compileOnly = false
+
+    var compileDeps = false
+
+	var ranFromMain = false
+
+	var tickMode = false
+
+	var logTypeChecks = false
+
+	var noTypeChecks = false
+
+	var dontRun = false
+
+	var logToStdout = false
+
+	var script: Boolean = false
+
+	var warnStacktrace: Boolean = false
+
+	var stacktrace: Boolean = false
+
+	var bytecodeDebug: Boolean = false
+
+	var showOtherAST: Boolean = false
+
+	var showOtherDisassembly: Boolean = false
+
+	var showDisassembly: Boolean = false
+
+	var showTokens: Boolean = false
+
+	var showAST: Boolean = false
+
+	var showTypeCollection: Boolean = false
 }

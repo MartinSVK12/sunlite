@@ -111,7 +111,7 @@ object DefaultNatives : Natives {
                 val obj = arg.value
                 vm.typeChecker.checkType(Type.ofObject("sunlite::stdlib::loader::ModuleLoader"), Type.fromValue(obj), true)
                 vm.moduleLoader = obj as SLClassInstance
-                if(Sunlite.debug) {
+                if(vm.sunlite.debug) {
                     vm.sunlite.printDebug("Module loader set to '${Type.fromValue(obj)}' from '${vm.frameStack.peek()}'!")
                 }
                 return SLNil

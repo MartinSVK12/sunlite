@@ -64,7 +64,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
         receiver: Token? = null
     ): SLFunction {
 
-        if (Sunlite.debug || Sunlite.compileOnly) {
+        if (sunlite.debug || sunlite.compileOnly) {
             if (type == FunctionType.MODULE) {
                 sunlite.printInfo("Compiling '$name'...")
             } else if(type == FunctionType.CHUNK){
@@ -90,7 +90,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
                 compile(statement)
             }
         } catch (e: CompilationException){
-            if(Sunlite.stacktrace){
+            if(sunlite.stacktrace){
                 e.printStackTrace()
             }
             if(e.token != null){
@@ -116,7 +116,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
             emitByte(Opcodes.RETURN, statements.lastOrNull())
         }
 
-        if (Sunlite.showDisassembly && (Sunlite.showOtherDisassembly || currentFile == sunlite.args[0])) {
+        if (sunlite.showDisassembly && (sunlite.showOtherDisassembly || currentFile == sunlite.args[0])) {
             sunlite.printDebug(Disassembler.disassembleChunk(chunk.toImmutable()))
         }
 
@@ -145,7 +145,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
             annotations
         )
         path?.let {
-            if (Sunlite.debug || Sunlite.compileOnly) {
+            if (sunlite.debug || sunlite.compileOnly) {
                 if (type == FunctionType.MODULE) {
                     sunlite.printInfo("Compiled '$name'")
                 } else if(type == FunctionType.CHUNK){

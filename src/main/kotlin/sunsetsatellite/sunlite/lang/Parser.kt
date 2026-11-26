@@ -321,7 +321,7 @@ class Parser(
 
         sunlite.imports[id] = includingDepth to statements
 
-        if (Sunlite.showOtherAST && sunlite.compileStep >= Sunlite.MAX_COMPILE_STEP) {
+        if (sunlite.showOtherAST && sunlite.compileStep >= Sunlite.MAX_COMPILE_STEP) {
             sunlite.printDebug("AST: ${location}")
             sunlite.printDebug("-----")
             statements.forEach {
@@ -331,7 +331,7 @@ class Parser(
             sunlite.printDebug()
         }
 
-        if (Sunlite.debug && sunlite.compileStep >= Sunlite.MAX_COMPILE_STEP) {
+        if (sunlite.debug && sunlite.compileStep >= Sunlite.MAX_COMPILE_STEP) {
             sunlite.printDebug("Imported ${what.lexeme} from ${location}.")
             //sunlite.printInfo()
         }
@@ -423,7 +423,7 @@ class Parser(
 
         sunlite.includes[what.literal] = includingDepth to statements
 
-        /*if (Sunlite.showAST) {
+        /*if (sunlite.showAST) {
             sunlite.printInfo("AST: ${currentFile}")
             sunlite.printInfo("-----")
             statements.forEach {
@@ -433,7 +433,7 @@ class Parser(
             sunlite.printInfo()
         }*/
 
-        if (Sunlite.debug) {
+        if (sunlite.debug) {
             sunlite.printDebug("Parsed and included '${what.literal}'.")
         }
 
@@ -2301,7 +2301,7 @@ class Parser(
     }
 
     private fun addAlias(alias: Token, path: Token) {
-        if(Sunlite.debug && sunlite.compileStep >= Sunlite.MAX_COMPILE_STEP){
+        if(sunlite.debug && sunlite.compileStep >= Sunlite.MAX_COMPILE_STEP){
             sunlite.printDebug("Adding alias: ${path.lexeme} as ${alias.lexeme}")
         }
         importAliases[alias] = path
@@ -2309,7 +2309,7 @@ class Parser(
 
     private fun resolveAlias(alias: Token): Token {
         importAliases.filter { it.key.lexeme == alias.lexeme }.firstNotNullOfOrNull { it.value }?.let {
-            if(Sunlite.debug && sunlite.compileStep >= Sunlite.MAX_COMPILE_STEP){
+            if(sunlite.debug && sunlite.compileStep >= Sunlite.MAX_COMPILE_STEP){
                 sunlite.printDebug("Resolved alias: ${alias.lexeme} -> ${it.lexeme}")
             }
             return Token.identifier(it.lexeme, alias)

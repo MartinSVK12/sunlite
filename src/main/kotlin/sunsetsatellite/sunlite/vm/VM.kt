@@ -1,17 +1,12 @@
 package sunsetsatellite.sunlite.vm
 
 import sunsetsatellite.sunlite.lang.*
-import sunsetsatellite.sunlite.lang.Sunlite.Companion.debug
-import sunsetsatellite.sunlite.lang.Sunlite.Companion.stacktrace
 import java.io.IOException
 import java.math.BigInteger
 import java.nio.file.Path
 import java.util.*
 import kotlin.collections.filter
 import kotlin.io.path.Path
-import kotlin.io.path.exists
-import kotlin.io.path.isDirectory
-import kotlin.io.path.listDirectoryEntries
 import sunsetsatellite.sunlite.vm.VMExceptions.*
 
 // todo: more runtime checks
@@ -113,7 +108,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             var fr: CallFrame = currentFrame!!
             if (fr.pc < fr.closure.function.chunk.code.size) {
                 state = ThreadState.RUNNING
-                if (Sunlite.bytecodeDebug /*&& !noExceptions*/) {
+                if (sunlite.bytecodeDebug /*&& !noExceptions*/) {
                     val sb = StringBuilder()
                     if(internal){
                         sb.append("INTERNAL\n")
@@ -150,7 +145,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                 val instruction = readByte(fr)
                 when (Opcodes.entries[instruction]) {
                     Opcodes.NOP -> {
-                        if(Sunlite.debug){
+                        if(sunlite.debug){
                             fr.pc--
                             sunlite.printWarn("Suspicious instruction at PC: ${String.format("%04d",fr.pc)}.")
                             sunlite.printWarn("Possible instruction corruption detected!")
@@ -720,16 +715,16 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                 currentFrame = null
             }
         } catch (e: UnhandledException) {
-            if (Sunlite.tickMode) {
+            if (sunlite.tickMode) {
                 printStacktrace("${e.message}")
                 return
             } else {
                 throw e
             }
         } catch (e: Exception) {
-            if (Sunlite.tickMode) {
+            if (sunlite.tickMode) {
                 runtimeError(UNKNOWN,"InternalError: $e") //todo: should this be here?
-                if (stacktrace) {
+                if (sunlite.stacktrace) {
                     e.printStackTrace()
                 }
                 return
@@ -788,7 +783,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             }
             fr = currentFrame!!
             exitingValue?.let {
-                if(debug){
+                if(sunlite.debug){
                     sunlite.printDebug("${if(internal) "Internal exit" else "Exit"} value: $it")
                 }
                 return it
@@ -801,8 +796,8 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         if(state != ThreadState.RUNNING){
             throw VMError("Cannot yield from non-running thread")
         }
-        if(debug){
-            if(stacktrace){
+        if(sunlite.debug){
+            if(sunlite.stacktrace){
                 sunlite.printDebug()
                 sunlite.printDebug(getStacktrace("VM suspended with value: $value"))
                 Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
@@ -820,8 +815,8 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             throw VMError("Can only resume suspended threads")
         }
 	    state = ThreadState.RUNNING
-        if(debug){
-            if(stacktrace){
+        if(sunlite.debug){
+            if(sunlite.stacktrace){
                 sunlite.printDebug()
                 sunlite.printDebug(getStacktrace("VM resumed with values: $yieldValue, $value"))
                 Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
@@ -1317,7 +1312,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     }
 
     fun findClass(path: String): SLClassObj? {
-        if(debug){
+        if(sunlite.debug){
             sunlite.printDebug("Finding class: '$path'.")
         }
         if(globals[path] != null){
@@ -1339,7 +1334,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         current?.loadModule(this)
         current?.runModule(this)
         val clazz = globals[path] as? SLClassObj ?: return noClassFound(path)
-        if(debug){
+        if(sunlite.debug){
             sunlite.printDebug("Found class: '$path' -> ${clazz}.")
         }
         return clazz
@@ -1352,7 +1347,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     }
 
     fun findModule(name: String): SLModuleObj? {
-        if(debug){
+        if(sunlite.debug){
             sunlite.printDebug("Finding module: '$name'.")
         }
         if(globals.containsKey(name)) {
@@ -1744,7 +1739,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             }
         }
 
-        if (debug) {
+        if (sunlite.debug) {
             sb.append("\n")
             try {
                 if (fr != null) {
@@ -1798,7 +1793,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             throw VMError("InternalError: $message")
         }
 
-        if(debug){
+        if(sunlite.debug){
             sunlite.printErr("Runtime error: $kind: $message")
         }
 

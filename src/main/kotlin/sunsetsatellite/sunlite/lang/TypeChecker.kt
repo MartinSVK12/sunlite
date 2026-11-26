@@ -28,7 +28,7 @@ class TypeChecker(val sunlite: Sunlite, val vm: VM?) : Expr.Visitor<Unit>, Stmt.
         runtime: Boolean = false,
         token: Token? = null
     ): Boolean {
-        if (Sunlite.logTypeChecks) {
+        if (sunlite.logTypeChecks) {
             sunlite.printDebug("Type '$expected' matches '$actual' at '${token?.lexeme ?: "<runtime>"}'?")
         }
         val valid = Type.contains(actual, expected, if(runtime) vm else null, sunlite)
