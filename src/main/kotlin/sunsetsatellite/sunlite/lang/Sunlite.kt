@@ -13,8 +13,18 @@ import kotlin.system.exitProcess
 import kotlin.time.measureTime
 
 class Sunlite(val args: Array<String>) {
+	constructor(other: Sunlite) : this(arrayOf()) {
+		readFunction = other.readFunction
+		readStreamFunction = other.readStreamFunction
+		writeStreamFunction = other.writeStreamFunction
+		modulePathReadFunction = other.modulePathReadFunction
+		dirListFunction = other.dirListFunction
+		isDirFunction = other.isDirFunction
+		pathExistsFunction = other.pathExistsFunction
+		natives = other.natives
+	}
 
-    var hadError: Boolean = false
+	var hadError: Boolean = false
     var hadRuntimeError: Boolean = false
     var compileStep: Int = 0
 
@@ -499,7 +509,7 @@ class Sunlite(val args: Array<String>) {
                     }
                 }
                 if(compileDeps){
-                    val path = Path(".", "out", path.replace("::", "/"), name, "$name.slc").toString()
+                    val path = Path(compileDest, path.replace("::", "/"), name, "$name.slc").toString()
                     val stream = writeStreamFunction.apply(path)?.let { DataOutputStream(it) }
                     stream?.use { s -> func.write(s) }
                     printInfo("Exported $name.slc")
@@ -540,7 +550,7 @@ class Sunlite(val args: Array<String>) {
             if(compileOnly){
                 if(path != null) {
                     if(Path(path).extension == "sl"){
-                        val p = Path(".", "out", "${Path(path).fileName}c").toString()
+                        val p = Path(compileDest, "${Path(path).fileName}c").toString()
                         writeStreamFunction.apply(p)?.let { DataOutputStream(it) }?.use { program.write(it) }
                         printInfo("Exported ${Path(path).fileName}c")
                         run = false
@@ -859,6 +869,7 @@ class Sunlite(val args: Array<String>) {
     var debug: Boolean = false
 
 	var compileOnly = false
+	var compileDest: String = "./out"
 
     var compileDeps = false
 

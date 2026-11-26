@@ -218,6 +218,9 @@ abstract class Type {
     }
 
     class Union(val types: List<Singular>) : Type() {
+
+        constructor(vararg types: Singular) : this(types.toList())
+
         override fun getName(): String {
             return types.joinToString(" | ")
         }
@@ -619,6 +622,8 @@ abstract class Type {
 
             return type
         }
+
+        fun nullable(type: Type.Singular) = Union(listOf(type, NIL))
 
         val UNKNOWN = Singular(PrimitiveType.UNKNOWN)
         val NIL = Singular(PrimitiveType.NIL)

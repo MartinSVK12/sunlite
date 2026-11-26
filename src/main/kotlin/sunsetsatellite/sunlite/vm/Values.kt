@@ -521,6 +521,14 @@ class SLArrayObj(value: SLArray) : SLObj<SLArray>(value, 10) {
     override fun copy(): SLValue<SLArray> {
         return SLArrayObj(value.copy())
     }
+
+    companion object {
+        fun of(vm: VM, type: Type, vararg values: Any?): SLArrayObj {
+            val arr = SLArray(values.size, vm, Type.ofArray(type))
+            arr.overwrite(values.map { of(it, vm) }.toTypedArray())
+            return SLArrayObj(arr)
+        }
+    }
 }
 
 class SLTableObj(value: SLTable) : SLObj<SLTable>(value, 11) {

@@ -1,7 +1,10 @@
 package sunsetsatellite.sunlite.vm
 
+import sunsetsatellite.sunlite.lang.CompilerDataReceiver
+import sunsetsatellite.sunlite.lang.CompilerError
 import sunsetsatellite.sunlite.lang.Sunlite
 import sunsetsatellite.sunlite.lang.Type
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import kotlin.math.*
@@ -36,6 +39,40 @@ object DefaultNatives : Natives {
         registerString(consumer)
         registerMath(consumer)
         registerReflect(consumer)
+        registerSDK(consumer)
+    }
+
+    fun registerSDK(natives: NativesContainer) {
+        natives.defineNative(object : SLNativeFunction("sunlite::sdk::compiler::Compiler#compile", Type.Union(Type.ofArray(Type.STRING), Type.BOOLEAN), 3) {
+            override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
+                vm.isType<String>(args[0])?.let { src -> vm.isType<String>(args[1])?.let { dest ->
+                    if(vm.typeChecker.checkType(Type.ofArray(Type.STRING), Type.fromValue(args[2].value), true)){
+                        val paths = (args[2].value as SLArray).internal().map { vm.isType<String>(it)!! }
+                        val sunlite = Sunlite(vm.sunlite)
+                        sunlite.reset()
+                        sunlite.path.addAll(paths)
+                        sunlite.compileOnly = true
+                        sunlite.compileDest = dest
+                        val errs = mutableListOf<String>()
+                        sunlite.compilerDataReceivers.add(object : CompilerDataReceiver {
+                            override fun error(error: CompilerError) {
+                                errs.add("[${error.token.file}, line ${error.token.line}${", ${error.token.pos}"}] Error: ${error.message}")
+                            }
+                        })
+                        try {
+                            vm.sunlite.readFunction.apply(src)?.let {
+                                sunlite.runString(it, src)
+                                return if(sunlite.hadError) SLArrayObj.of(vm, Type.STRING, *errs.toTypedArray()) else SLBool.TRUE
+                            }
+                        } catch (e: Exception) {
+                            return SLArrayObj.of(vm, Type.STRING, e.message ?: "Compilation failed.")
+                        }
+                    }
+                    return SLBool.FALSE
+                } }
+                return SLBool.FALSE
+            }
+        })
     }
 
     fun registerIO(natives: NativesContainer) {
@@ -102,7 +139,7 @@ object DefaultNatives : Natives {
                 typeArgs: Array<SLType>,
                 receiver: AnySLValue?
             ): AnySLValue {
-                var arg = args[0]
+                val arg = args[0]
                 if(arg is SLNil){
                     vm.moduleLoader = null
                     vm.sunlite.printDebug("Module loader set to null from '${vm.frameStack.peek()}'!")
@@ -339,7 +376,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("load", Type.Union(listOf(Type.NIL,Type.CLASS)), 1) {
+        natives.defineNative(object : SLNativeFunction("loadClass", Type.Union(listOf(Type.NIL,Type.CLASS)), 1) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -348,6 +385,30 @@ object DefaultNatives : Natives {
             ): AnySLValue {
                 vm.isType<String>(args[0])?.let {
                     return vm.findClass(it) ?: SLNil
+                }
+                return SLNil
+            }
+        })
+
+        natives.defineNative(object : SLNativeFunction("loadFile", Type.nullable(Type.ofFunction("", Type.NIL, listOf())), 1) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                vm.isType<String>(args[0])?.let { file ->
+                    try {
+                        vm.sunlite.readStreamFunction.apply(file)?.use { s ->
+                            val program: SLFunction = SLFunction.read(DataInputStream(s), vm)
+                            program.chunk.debugInfo.classData.forEach { (string, data) ->
+                                vm.classes[string] = data
+                            }
+                            return SLClosureObj(SLClosure(program))
+                        }
+                    } catch (e: Exception){
+                        return SLNil
+                    }
                 }
                 return SLNil
             }
