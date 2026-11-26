@@ -59,7 +59,7 @@ class SLModule(
             return null
         } else {
             val fullPath = this.path.resolve(path)
-            if(fullPath.notExists()) return null
+            if(!vm.sunlite.pathExistsFunction.apply(fullPath)) return null
             val module = getModuleNative(vm, path) ?: return null
             return SLModuleObj(module)
         }
@@ -80,14 +80,24 @@ class SLModule(
     }
 
     fun loadModuleNative(vm: VM){
-        if(path.notExists()){
+        if(!vm.sunlite.pathExistsFunction.apply(path)){
+            if(name == "sunlite"){
+                throw VMError("Could not load module '$name'!")
+            }
             vm.runtimeError(VMExceptions.NO_MODULE,"Could not load module '$name'!")
             return
         }
         try {
-            val stream: InputStream = vm.sunlite.readStreamFunction.apply(Path(this.path.toString(), "$name.slc").toString())
+            val stream: InputStream? = vm.sunlite.readStreamFunction.apply(Path(this.path.toString(), "$name.slc").toString())
+            if(stream == null){
+                if(name == "sunlite"){
+                    throw VMError("Could not load module '$name'!")
+                }
+                vm.runtimeError(VMExceptions.NO_MODULE,"Could not load module '$name'!")
+                return
+            }
             DataInputStream(stream.buffered()).use { s ->
-                val program: SLFunction = SLFunction.read(s)
+                val program: SLFunction = SLFunction.read(s, vm)
                 //vm.moduleCache[name] = program
                 program.chunk.debugInfo.classData.forEach { (string, data) ->
                     vm.classes[string] = data
@@ -95,11 +105,17 @@ class SLModule(
                 initializer = SLClosureObj(SLClosure(program))
             }
         } catch (e: Exception){
+            if(name == "sunlite"){
+                throw VMError("Could not load module '$name': ${e.message}")
+            }
             //throw VMError("Could not load module '$name'", e)
             vm.runtimeError(VMExceptions.NO_MODULE,"Could not load module '$name': ${e.message}")
             return
         }
         if(initializer == null){
+            if(name == "sunlite"){
+                throw VMError("Could not load module '$name'!")
+            }
             vm.runtimeError(VMExceptions.NO_MODULE,"Could not load module '$name'!")
             return
         }
@@ -115,17 +131,24 @@ class SLModule(
                 url = modulePath.toUri().toURL()
             } catch (e: Exception){ }
         }
+        if(vm.compiled) url = null
         var path: Path? = null
         val invalidPaths: MutableList<String> = mutableListOf()
         if(url == null){
             vm.sunlite.path.forEach { p ->
                 try {
-                    Path(p, name.toString()).let {
-                        if(it.exists()){
-                            path = it
+                    if (modulePath.startsWith(p)) {
+                        if(vm.sunlite.pathExistsFunction.apply(modulePath)){
+                            path = modulePath
                             return@forEach
                         }
                     }
+                    /*Path(p, name.toString()).let {
+                        if(vm.sunlite.pathExistsFunction.apply(it)){
+                            path = it
+                            return@forEach
+                        }
+                    }*/
                     return@forEach
                 } catch (_: IOException) {
                     invalidPaths.add(p)
@@ -135,7 +158,7 @@ class SLModule(
             url.path.substring(1).let { p ->
                 if(p.isNotEmpty()){
                     Path(p).let {
-                        if(it.exists()){
+                        if(vm.sunlite.pathExistsFunction.apply(it)){
                             path = it
                         }
                     }
@@ -143,10 +166,13 @@ class SLModule(
             }
         }
         if(path == null){
+            if(name.toString() == "sunlite" || (name.toString() == "stdlib" && this.name == "sunlite")){
+                throw VMError("Could not load module '$name'!")
+            }
             vm.runtimeError(VMExceptions.NO_MODULE,"Could not find module '$name'!")
             return null
         }
-        val contents = if(path.isDirectory()) path.listDirectoryEntries().map { path.relativize(it) } else listOf<Path>()
+        val contents = if(vm.sunlite.isDirFunction.apply(path)) vm.sunlite.dirListFunction.apply(path) else listOf()
         return SLModule(name.toString(), path, contents.map { it.nameWithoutExtension }.none{ it == name.toString() }, contents.toMutableList())
     }
 

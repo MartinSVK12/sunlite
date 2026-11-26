@@ -18,6 +18,16 @@ import sunsetsatellite.sunlite.vm.VMExceptions.*
 // todo: check that the signature of overridden function has not changed
 class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer {
 
+    enum class ThreadState {
+        UNINITIALIZED,
+        INITIALIZED,
+        RUNNING,
+        SUSPENDED,
+        TERMINATED
+    }
+
+    var state: ThreadState = ThreadState.UNINITIALIZED
+
     var ignoreBreakpoints: Boolean = false
     var breakpointHit: Boolean = false
     var continueExecution: Boolean = false
@@ -28,6 +38,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
     var moduleLoader: SLClassInstance? = null
     var exitingValue: AnySLValue? = null
+    var yieldValue: AnySLValue? = null
 
     var currentFrame: CallFrame? = null
 
@@ -82,6 +93,10 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         globals[function.name] = SLNativeFuncObj(function)
     }
 
+    override fun removeNative(name: String) {
+        globals.remove(name)
+    }
+
     override fun getNatives(): Map<String, AnySLValue> {
         return globals
     }
@@ -92,11 +107,12 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
     fun tick() {
         try {
-            if (currentFrame == null) {
+            if (currentFrame == null || state == ThreadState.UNINITIALIZED) {
                 throw VMError("VM uninitialized.")
             }
             var fr: CallFrame = currentFrame!!
             if (fr.pc < fr.closure.function.chunk.code.size) {
+                state = ThreadState.RUNNING
                 if (Sunlite.bytecodeDebug /*&& !noExceptions*/) {
                     val sb = StringBuilder()
                     if(internal){
@@ -725,8 +741,14 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     }
 
     fun run(): AnySLValue {
-        if(frameStack.empty()){
+        if(frameStack.empty() || state == ThreadState.UNINITIALIZED){
             throw VMError("VM uninitialized.")
+        }
+        if(state == ThreadState.SUSPENDED){
+            throw VMError("VM suspended.")
+        }
+        if(state == ThreadState.TERMINATED){
+            return exitingValue ?: SLNil
         }
         var fr = frameStack.peek()
         currentFrame = fr
@@ -761,6 +783,9 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                 }
             }
             tick()
+            if(state == ThreadState.SUSPENDED){
+                return SLNil
+            }
             fr = currentFrame!!
             exitingValue?.let {
                 if(debug){
@@ -770,6 +795,48 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             }
         }
         return SLNil
+    }
+
+    fun yield(value: AnySLValue){
+        if(state != ThreadState.RUNNING){
+            throw VMError("Cannot yield from non-running thread")
+        }
+        if(debug){
+            if(stacktrace){
+                sunlite.printDebug()
+                sunlite.printDebug(getStacktrace("VM suspended with value: $value"))
+                Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
+            } else {
+                sunlite.printDebug("VM suspended with value: $value")
+            }
+
+        }
+        state = ThreadState.SUSPENDED
+        yieldValue = value
+    }
+
+    fun resume(value: AnySLValue): AnySLValue? {
+	    if (state != ThreadState.SUSPENDED) {
+            throw VMError("Can only resume suspended threads")
+        }
+	    state = ThreadState.RUNNING
+        if(debug){
+            if(stacktrace){
+                sunlite.printDebug()
+                sunlite.printDebug(getStacktrace("VM resumed with values: $yieldValue, $value"))
+                Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
+            } else {
+                sunlite.printDebug("VM resumed with values: $yieldValue, $value")
+            }
+        }
+        frameStack.peek().pop()
+        val tuple = SLTuple(this, listOf(Type.fromValue(yieldValue?.value), Type.fromValue(value)))
+        tuple.overwrite(arrayOf(yieldValue ?: SLNil, value))
+        frameStack.peek().push(SLTupleObj(tuple))
+        val v = yieldValue
+        yieldValue = null
+	    run()
+        return v
     }
 
     private fun readString(fr: CallFrame) = readConstant(fr) as SLString
@@ -1334,12 +1401,18 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         if(url == null){
             sunlite.path.forEach { p ->
                 try {
-                    Path(p,name).let {
-                        if(it.exists()){
-                            path = it
+                    if(p.endsWith(name)){
+                        if(sunlite.pathExistsFunction.apply(Path(p))){
+                            path = Path(p)
                             return@forEach
                         }
                     }
+                    /*Path(p,name).let {
+                        if(sunlite.pathExistsFunction.apply(it)){
+                            path = it
+                            return@forEach
+                        }
+                    }*/
                     return@forEach
                 } catch (_: IOException) {
                     invalidPaths.add(p)
@@ -1349,7 +1422,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             url.path.substring(1).let { p ->
                 if(p.isNotEmpty()){
                     Path(p).let {
-                        if(it.exists()){
+                        if(sunlite.pathExistsFunction.apply(it)){
                             path = it
                         }
                     }
@@ -1357,11 +1430,14 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             }
         }
         if(path == null){
+            if(name == "sunlite"){
+                throw VMError("Could not find module '$name'!")
+            }
             runtimeError(NO_MODULE,"Could not find module '$name'!")
             return null
         }
-        val contents = if(path.isDirectory()) path.listDirectoryEntries().map { path.relativize(it) } else listOf<Path>()
-        return SLModule(name, path, path.isDirectory(), contents.toMutableList())
+        val contents = if(sunlite.isDirFunction.apply(path)) sunlite.dirListFunction.apply(path) else listOf()
+        return SLModule(name, path, sunlite.isDirFunction.apply(path), contents.toMutableList())
     }
 
     /*fun loadModule(name: String, path: String): SLClosureObj? {
@@ -1470,6 +1546,23 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         return value is SLNil || value is SLBool && !value.value
     }
 
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN", "RemoveRedundantQualifierName")
+    inline fun <reified V> isType(value: AnySLValue,): V? {
+	    if(typeChecker.checkType(Type.fromClass(V::class.java), Type.fromValue(value.value), true)) {
+            if(value.value is Number){
+                when(V::class.java){
+                    java.lang.Byte::class.java -> return value.value.toByte() as V
+                    java.lang.Short::class.java -> return value.value.toShort() as V
+                    java.lang.Integer::class.java -> return value.value.toInt() as V
+                    java.lang.Long::class.java -> return value.value.toLong() as V
+                    java.lang.Float::class.java -> return value.value.toFloat() as V
+                    java.lang.Double::class.java -> return value.value.toDouble() as V
+                }
+            }
+		    return value.value as V
+	    } else return null
+    }
+
     private fun readByte(frame: CallFrame): Int {
         return frame.closure.function.chunk.code[frame.pc++].toInt()
     }
@@ -1485,6 +1578,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         try {
             val subVM = VM(sunlite, arrayOf())
             subVM.internal = true
+            subVM.compiled = compiled
             //subVM.imports.putAll(imports)
             //subVM.moduleCache.putAll(moduleCache)
             subVM.classes.putAll(classes)
@@ -1498,6 +1592,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                     it.addAll(args)
                 }
             }
+            subVM.state = ThreadState.INITIALIZED
             val result = subVM.run()
             classes.putAll(subVM.classes)
             globals.putAll(subVM.globals)
@@ -1514,12 +1609,14 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             val subVM = VM(sunlite, arrayOf())
             subVM.noExceptions = true
             subVM.internal = true
+            subVM.compiled = compiled
             //subVM.imports.putAll(imports)
             //subVM.moduleCache.putAll(moduleCache)
             subVM.classes.putAll(classes)
             subVM.globals.putAll(globals)
             subVM.moduleLoader = moduleLoader
 	        if (subVM.findClass(name) != null) {
+                subVM.state = ThreadState.INITIALIZED
                 subVM.run()
 	        } else {
                 throw VMError("Class '$name' not found.")
@@ -1647,7 +1744,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             }
         }
 
-        if (Sunlite.debug) {
+        if (debug) {
             sb.append("\n")
             try {
                 if (fr != null) {
@@ -1699,6 +1796,10 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
         if(noExceptions){
             throw VMError("InternalError: $message")
+        }
+
+        if(debug){
+            sunlite.printErr("Runtime error: $kind: $message")
         }
 
         sunlite.hadRuntimeError = true

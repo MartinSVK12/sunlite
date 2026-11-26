@@ -28,10 +28,10 @@ class CallFrame(val closure: SLClosure, val locals: MutableList<AnySLValue>) {
     }
 
     override fun toString(): String {
-        val line = closure.function.chunk.debugInfo.lines[Math.min(pc, closure.function.chunk.debugInfo.lines.size-1)]
+        val line = closure.function.chunk.debugInfo.lines[pc.coerceAtMost(closure.function.chunk.debugInfo.lines.size - 1)]
         val name = closure.function.name
         val file = closure.function.chunk.debugInfo.lineData[line]
-        return "${if (name == "") "<script>" else name} in ${if(file != null) file else if(closure.function.modifier.contains(FunctionModifier.NATIVE)) "<native fn>" else "<unknown file>"}:${line}"
+        return "${if (name == "") "<script>" else name} in ${file ?: if(closure.function.modifier.contains(FunctionModifier.NATIVE)) "<native fn>" else "<unknown file>"}:${line}"
         //return "[line ${closure.function.chunk.debugInfo.lines[pc]}] in ${if (closure.function.name == "") "${closure.function.chunk.debugInfo.file}" else "${closure.function.name}()"}"
     }
 }

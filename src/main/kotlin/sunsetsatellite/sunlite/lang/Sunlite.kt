@@ -2,9 +2,13 @@ package sunsetsatellite.sunlite.lang
 
 import sunsetsatellite.sunlite.vm.*
 import java.io.*
+import java.nio.file.Path
 import java.util.function.Function
 import kotlin.io.path.Path
+import kotlin.io.path.exists
 import kotlin.io.path.extension
+import kotlin.io.path.isDirectory
+import kotlin.io.path.listDirectoryEntries
 import kotlin.system.exitProcess
 import kotlin.time.measureTime
 
@@ -30,12 +34,19 @@ class Sunlite(val args: Array<String>) {
     var collector: TypeCollector? = null
 
     // file path -> file contents as text
-    var readFunction: Function<String, String> = Function {
-        return@Function readStreamFunction.apply(it).use { s -> s.bufferedReader().readText() }
+    var readFunction: Function<String, String?> = Function {
+        return@Function readStreamFunction.apply(it).use { s -> s?.bufferedReader()?.readText() }
+    }
+
+    var writeStreamFunction: Function<String, OutputStream?> = Function {
+        val path = Path(it)
+        path.parent?.toFile()?.mkdirs()
+        path.toFile().createNewFile()
+        return@Function path.toFile().outputStream()
     }
 
     // file path -> input stream
-    var readStreamFunction: Function<String, InputStream> = Function {
+    var readStreamFunction: Function<String, InputStream?> = Function {
         return@Function File(it).inputStream()
     }
 
@@ -45,42 +56,24 @@ class Sunlite(val args: Array<String>) {
         return@Function path
     }
 
+	var dirListFunction: Function<Path, List<Path>> = Function { path ->
+        return@Function path.listDirectoryEntries().map { path.relativize(it) }
+	}
+
+    var pathExistsFunction: Function<Path, Boolean> = Function { path ->
+        return@Function path.exists()
+    }
+
+	var isDirFunction: Function<Path, Boolean> = Function { path ->
+        return@Function path.isDirectory()
+	}
+
     var natives: Natives = DefaultNatives
 
     fun start(): VM? {
-        instance = this
-        debug = false
-        bytecodeDebug = false
-        stacktrace = false
-        warnStacktrace = false
-        logToStdout = ranFromMain
-        tickMode = false
-        noTypeChecks = false
-	    logTypeChecks = false
-        compileOnly = false
-        compileDeps = false
-        showDisassembly = false
-        showOtherDisassembly = false
-        showAST = false
-        showTypeCollection = false
-        showTokens = false
-	    hadError = false
-	    hadRuntimeError = false
-	    compileStep = 0
-	    path.clear()
-	    includes.clear()
-	    imports.clear()
-        autoImported.clear()
-	    uninitialized = true
-	    collector = null
+	    reset()
 
-        autoImported["sunlite::stdlib::object"] = listOf("Object")
-        autoImported["sunlite::stdlib::exception"] = listOf("Exception")
-        autoImported["sunlite::stdlib::string"] = listOf("Strings")
-        autoImported["sunlite::stdlib::enums"] = listOf("Enum")
-        autoImported["sunlite::stdlib::array"] = listOf("Arrays", "ArrayIterator")
-
-        when {
+	    when {
             args.size > 4 -> {
                 println("Usage: sunlite [script] (path) (options) (args)")
                 exitProcess(64)
@@ -114,6 +107,7 @@ class Sunlite(val args: Array<String>) {
                         "otherAst" -> showOtherAST = true
                         "types" -> showTypeCollection = true
                         "tokens" -> showTokens = true
+	                    "dontRun" -> dontRun = true
                     }
                 }
                 path.addAll(args[1].split(";"))
@@ -139,6 +133,7 @@ class Sunlite(val args: Array<String>) {
                         "otherAst" -> showOtherAST = true
                         "types" -> showTypeCollection = true
                         "tokens" -> showTokens = true
+	                    "dontRun" -> dontRun = true
                     }
                 }
                 path.addAll(args[1].split(";"))
@@ -152,21 +147,53 @@ class Sunlite(val args: Array<String>) {
         return null
     }
 
-    fun parse(code: String? = null): ParsedData {
+	fun reset() {
+		debug = false
+		bytecodeDebug = false
+		stacktrace = false
+		warnStacktrace = false
+		logToStdout = ranFromMain
+		tickMode = false
+		noTypeChecks = false
+		logTypeChecks = false
+		compileOnly = false
+		compileDeps = false
+		showDisassembly = false
+		showOtherDisassembly = false
+		showAST = false
+		showTypeCollection = false
+		showTokens = false
+		dontRun = false
+		hadError = false
+		hadRuntimeError = false
+		compileStep = 0
+		path.clear()
+		includes.clear()
+		imports.clear()
+		autoImported.clear()
+		uninitialized = true
+		collector = null
+
+		autoImported["sunlite::stdlib::object"] = listOf("Object")
+		autoImported["sunlite::stdlib::exception"] = listOf("Exception")
+		autoImported["sunlite::stdlib::string"] = listOf("Strings")
+		autoImported["sunlite::stdlib::enums"] = listOf("Enum")
+		autoImported["sunlite::stdlib::array"] = listOf("Arrays", "ArrayIterator")
+	}
+
+	fun parse(code: String? = null): ParsedData {
 	    autoImported["sunlite::stdlib::object"] = listOf("Object")
 	    autoImported["sunlite::stdlib::exception"] = listOf("Exception")
 	    autoImported["sunlite::stdlib::string"] = listOf("Strings")
 	    autoImported["sunlite::stdlib::enums"] = listOf("Enum")
 	    autoImported["sunlite::stdlib::array"] = listOf("Arrays", "ArrayIterator")
 
-        instance = this
-
 	    compileStep = 0
 
 	    val path = args[0]
 	    this.path.addAll(args[1].split(";"))
 
-	    val source: String = code ?: readFunction.apply(path)
+	    val source: String = code ?: readFunction.apply(path) ?: ""
 
 	    val nativesObj = BasicNativesContainer()
 	    natives.registerNatives(nativesObj)
@@ -272,7 +299,7 @@ class Sunlite(val args: Array<String>) {
     }
 
     @Throws(IOException::class)
-    private fun runFile(path: String): VM? {
+    fun runFile(path: String): VM? {
 
         if(Path(path).extension != "sl" && Path(path).extension != "slc") {
             printErr("Source files must have .sl or .slc file extension!")
@@ -281,18 +308,18 @@ class Sunlite(val args: Array<String>) {
 
 	    if(Path(path).extension == "slc") {
             //printErr("Running compiled files is not supported yet!")
-            DataInputStream(File(path).inputStream().buffered()).use { input ->
-                vm = VM(this, if (args.size == 4) args[3].split(";").toTypedArray() else arrayOf())
-                vm.compiled = true
-                uninitialized = false
-                collector = TypeCollector(this, vm)
-                val program: SLFunction = SLFunction.read(input)
-                return run(program)
-            }
+			readStreamFunction.apply(path)?.buffered()?.use {
+				vm = VM(this, if (args.size == 4) args[3].split(";").toTypedArray() else arrayOf())
+				vm.compiled = true
+				uninitialized = false
+				collector = TypeCollector(this, vm)
+				val program: SLFunction = SLFunction.read(DataInputStream(it), vm)
+				return run(program)
+			}
             //return null
 	    }
 
-        val VM = runString(readFunction.apply(path), path)
+        val VM = runString(readFunction.apply(path) ?: return null, path)
 
         // Indicate an error in the exit code.
         if (hadError) return null //exitProcess(65)
@@ -315,7 +342,7 @@ class Sunlite(val args: Array<String>) {
         }
     }
 
-    private fun runString(source: String, path: String?): VM? {
+	fun runString(source: String, path: String?): VM? {
         return runOrCompile(source, path)
     }
 
@@ -472,13 +499,10 @@ class Sunlite(val args: Array<String>) {
                     }
                 }
                 if(compileDeps){
-                    val dir = Path(".", "out", path.replace("::","/"), name).toFile()
-                    val file = Path(".", "out", path.replace("::","/"), name, "$name.slc").toFile()
-                    dir.mkdirs()
-                    file.createNewFile()
-                    val stream = DataOutputStream(file.outputStream())
-                    stream.use { s -> func.write(s) }
-                    printInfo("Exported $file")
+                    val path = Path(".", "out", path.replace("::", "/"), name, "$name.slc").toString()
+                    val stream = writeStreamFunction.apply(path)?.let { DataOutputStream(it) }
+                    stream?.use { s -> func.write(s) }
+                    printInfo("Exported $name.slc")
                 }
             }
 
@@ -516,16 +540,9 @@ class Sunlite(val args: Array<String>) {
             if(compileOnly){
                 if(path != null) {
                     if(Path(path).extension == "sl"){
-                        val dir = Path(".", "out").toFile()
-                        val file = Path(".", "out", "${Path(path).fileName}c").toFile()
-                        dir.mkdirs()
-                        file.createNewFile()
-                        file.createNewFile()
-                        val stream = DataOutputStream(file.outputStream())
-                        stream.use { program.write(it) }
-                        //CompressUtils.compress(Path(compiledPath), Path(compiledPath.replace(".slc", ".slcc")))
-                        //File(compiledPath).delete()
-                        printInfo("Exported $file")
+                        val p = Path(".", "out", "${Path(path).fileName}c").toString()
+                        writeStreamFunction.apply(p)?.let { DataOutputStream(it) }?.use { program.write(it) }
+                        printInfo("Exported ${Path(path).fileName}c")
                         run = false
                     }
                 }
@@ -538,10 +555,138 @@ class Sunlite(val args: Array<String>) {
 	    return if (run) run(program) else null
     }
 
+	fun compile(source: String, path: String? = null): SLFunction? {
+		//includes.clear()
+		//imports.clear()
+
+		val program: SLFunction
+
+		compileStep = 0
+
+		val scanner = Scanner(source, this)
+		val tokens: List<Token> = scanner.scanTokens(path)
+
+		var parser = Parser(tokens, this, true)
+		var statements: MutableList<Stmt> = parser.start(path).toMutableList()
+
+		// Stop if there was a syntax error.
+		if (hadError) return null
+
+		repeat(MAX_COMPILE_STEP) {
+			collector?.collect(statements, path, compileStep)
+			compileStep++
+			imports.clear()
+
+			parser = Parser(tokens, this, true)
+			statements = parser.start(path).toMutableList()
+
+			// Stop if there was a syntax error.
+			if (hadError) return null
+		}
+
+		val allStatements: MutableList<Stmt> = mutableListOf()
+		includes.values.sortedBy { it.first }.reversed().forEach { allStatements.addAll(it.second) }
+		allStatements.addAll(statements)
+
+		if (!noTypeChecks) {
+			val checker = TypeChecker(this, vm)
+			checker.check(statements)
+		}
+
+		compileStep++
+
+		// Stop if there was a type error.
+		if (hadError) return null
+
+		val compiler = Compiler(this, vm, null)
+
+		val modules: MutableMap<String, SLModuleObj> = mutableMapOf()
+
+		imports.forEach { import ->
+			val paths = import.key.split("::").toMutableList()
+			var name = paths.removeLast()
+			if(name == "*"){
+				name = paths.removeLast()
+			}
+			val path = paths.joinToString("::")
+			val func = Compiler(this, vm, null)
+				.compileModule(
+					import.value.second!!,
+					path,
+					"<module '$path::$name'>"
+				)
+			func.chunk.debugInfo.classData.forEach { (string, data) ->
+				vm.classes[string] = data
+			}
+			if(path.isEmpty()){
+				modules[name] = SLModuleObj(SLModule(
+					name,
+					Path("."),
+					false,
+					initializer = SLClosureObj(SLClosure(func))
+				))
+			}
+			if(paths.isNotEmpty()){
+				val p = mutableListOf<String>()
+				var current: SLModule = modules.computeIfAbsent(paths.first()) {
+					SLModuleObj(SLModule(
+						paths.first(),
+						Path("."),
+						true
+					))
+				}.value
+				p.add(paths.removeFirst())
+				paths.forEach {
+					p.add(it)
+					current = current.env.computeIfAbsent(it) {
+						SLModuleObj(SLModule(
+							it,
+							Path(p.joinToString("/")),
+							true
+						))
+					}.value as SLModule
+				}
+				p.add(name)
+				current.env.computeIfAbsent(name) {
+					SLModuleObj(SLModule(
+						name,
+						Path(p.joinToString("/")),
+						false,
+						initializer = SLClosureObj(SLClosure(func))
+					))
+				}
+			}
+		}
+
+		vm.globals.putAll(modules)
+
+		program = compiler.compile(
+			FunctionType.CHUNK,
+			arrayOf(FunctionModifier.CHUNK),
+			Type.NIL,
+			listOf(),
+			listOf(),
+			allStatements,
+			path
+		)
+
+		program.chunk.debugInfo.classData.forEach { (name, data) ->
+			vm.classes[name] = data
+		}
+
+		compileStep++
+
+		// Stop if there was a compilation error.
+		if (hadError) return null
+
+		return program
+	}
+
     private fun run(program: SLFunction): VM? {
+		vm.state = VM.ThreadState.INITIALIZED
         vm.call(SLClosureObj(SLClosure(program)), 0)
 
-        if (!(tickMode)) {
+        if (!tickMode && !dontRun) {
             val duration = measureTime {
                 try {
                     vm.run()
@@ -558,6 +703,7 @@ class Sunlite(val args: Array<String>) {
                     }
                     vm.printStacktrace("InternalError: $e")
                 }
+	            if(vm.state == VM.ThreadState.RUNNING) vm.state = VM.ThreadState.TERMINATED
             }
             if(debug){
                 printDebug()
@@ -738,6 +884,9 @@ class Sunlite(val args: Array<String>) {
         @JvmStatic
         var tickMode = false
 
+	    @JvmStatic
+	    var dontRun = false
+
         @JvmStatic
         var noTypeChecks = false
 
@@ -755,14 +904,11 @@ class Sunlite(val args: Array<String>) {
 
         const val MAX_COMPILE_STEP = 10;
 
-        lateinit var instance: Sunlite
-
         @JvmStatic
         @Throws(IOException::class)
         fun main(args: Array<String>) {
-            instance = Sunlite(args)
             ranFromMain = true
-            instance.start()
+	        Sunlite(args).start()
         }
     }
 }

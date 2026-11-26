@@ -28,7 +28,7 @@ class SLFunction(
     companion object {
         const val MAGIC = 0x534C43 // SLC
 
-        fun read(s: DataInputStream): SLFunction {
+        fun read(s: DataInputStream, vm: VM): SLFunction {
 	        if (s.readInt() != MAGIC) {
                 throw IOException("Invalid data in stream.")
 	        }
@@ -48,7 +48,7 @@ class SLFunction(
 		        val typeParamType = Descriptor(s.readUTF()).getType()
 		        params.add(Param(Token.identifier(typeParamName), typeParamType))
 	        }
-            val chunk = Chunk.read(s)
+            val chunk = Chunk.read(s, vm)
             val arity = s.readInt()
             val upvalueCount = s.readInt()
             val localsCount = s.readInt()

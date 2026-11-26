@@ -530,6 +530,22 @@ abstract class Type {
             }
         }
 
+        @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN", "RemoveRedundantQualifierName")
+        fun fromClass(clazz: Class<*>): Type {
+            return when (clazz) {
+                java.lang.String::class.java -> STRING
+                java.lang.Byte::class.java -> BYTE
+                java.lang.Short::class.java -> SHORT
+                java.lang.Integer::class.java -> INT
+                java.lang.Long::class.java -> LONG
+                java.lang.Float::class.java -> FLOAT
+	            java.lang.Double::class.java -> DOUBLE
+                java.lang.Boolean::class.java -> BOOLEAN
+	            Unit::class.java -> NIL
+	            else -> UNKNOWN
+            }
+        }
+
         fun fromValue(value: Any?): Type {
             return when (value) {
                 is Type -> value

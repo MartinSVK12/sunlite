@@ -2,7 +2,6 @@ package sunsetsatellite.sunlite.vm
 
 import sunsetsatellite.sunlite.lang.Descriptor
 import sunsetsatellite.sunlite.lang.PrimitiveType
-import sunsetsatellite.sunlite.lang.Sunlite
 import sunsetsatellite.sunlite.lang.Type
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -34,7 +33,7 @@ abstract class SLValue<T>(val value: T, val id: Int) {
     }
 
     companion object {
-        fun read(s: DataInputStream): AnySLValue {
+        fun read(s: DataInputStream, vm: VM): AnySLValue {
             val id = s.readInt()
             return when(id){
                 0 -> SLNil
@@ -46,9 +45,29 @@ abstract class SLValue<T>(val value: T, val id: Int) {
                 6 -> SLShort(s.readInt().toShort())
                 7 -> SLByte(s.readByte())
                 8 -> SLString(s.readUTF())
-                9 -> SLType(Descriptor(s.readUTF()).getType())
-                12 -> SLFuncObj(SLFunction.read(s))
-                else -> throw Exception("Invalid value id: $id")
+                9 -> SLType(Descriptor(s.readUTF()).getType(), vm)
+                12 -> SLFuncObj(SLFunction.read(s, vm))
+                else -> throw VMError("Invalid value id: $id")
+            }
+        }
+
+        fun of(value: Any?, vm: VM): AnySLValue {
+            return when(value){
+                null -> SLNil
+                is Boolean -> SLBool.of(value)
+                is Double -> SLDouble(value)
+                is Float -> SLFloat(value)
+                is Long -> SLLong(value)
+                is Int -> SLInt(value)
+                is Short -> SLShort(value)
+                is Byte -> SLByte(value)
+                is String -> SLString(value)
+                is ByteArray -> {
+                    val slArr = SLArray(value.size, vm, Type.BYTE)
+                    value.map { of(it, vm) }.let { slArr.overwrite(it.toTypedArray()) }
+	                SLArrayObj(slArr)
+                }
+	            else -> throw VMError("Invalid value: $value")
             }
         }
     }
@@ -451,7 +470,7 @@ class SLString(value: String) : SLObj<String>(value, 8) {
     }
 
     override fun toString(): String {
-        return "\"${this.value}\""
+        return this.value
     }
 
     override fun write(s: DataOutputStream) {
@@ -460,10 +479,10 @@ class SLString(value: String) : SLObj<String>(value, 8) {
     }
 }
 
-class SLType(value: Type) : SLObj<Type>(value, 9) {
+class SLType(value: Type, val vm: VM?) : SLObj<Type>(value, 9) {
     override fun equals(other: Any?): Boolean {
         if (other !is SLType) return false
-        return Type.contains(other.value, value, if(!Sunlite.instance.uninitialized) Sunlite.instance.vm else null, Sunlite.instance)
+        return Type.contains(other.value, value, vm, vm?.sunlite)
     }
 
     fun strictEquals(other: Any?): Boolean {
@@ -472,7 +491,7 @@ class SLType(value: Type) : SLObj<Type>(value, 9) {
     }
 
     override fun copy(): SLValue<Type> {
-        return SLType(value)
+        return SLType(value, vm)
     }
 
     override fun toString(): String {

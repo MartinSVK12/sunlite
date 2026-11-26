@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 class SLTuple(val vm: VM, val types: List<Type>) {
     private var array: Array<AnySLValue> = VM.arrayOfNils(size)
-    private val size: Int
+    val size: Int
         get() {
             return types.size
         }

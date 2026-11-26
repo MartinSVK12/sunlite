@@ -260,7 +260,7 @@ class Parser(
         if (data == null) {
             sunlite.path.forEach {
                 try {
-                    data = sunlite.readFunction.apply("${it.replace("\\","/")}${path}.sl")
+                    data = sunlite.readFunction.apply(path)
                 } catch (_: IOException) {
                     invalidPaths.add(it)
                 }

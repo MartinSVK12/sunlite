@@ -7,6 +7,10 @@ class BasicNativesContainer : NativesContainer {
         natives[function.name] = SLNativeFuncObj(function)
     }
 
+    override fun removeNative(name: String) {
+        natives.remove(name)
+    }
+
     override fun getNatives(): Map<String, AnySLValue> {
         return natives
     }

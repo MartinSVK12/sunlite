@@ -16,14 +16,14 @@ class ChunkDebugInfo(
     companion object {
         fun read(s: DataInputStream): ChunkDebugInfo{
             val linesSize = s.readInt()
-            //val lines = IntArray(linesSize) { s.readInt() }
+            val lines = IntArray(linesSize) { s.readInt() }
             val file = s.readUTF()
             val name = s.readUTF()
-            /*val lineDataSize = s.readInt()
+            val lineDataSize = s.readInt()
             val lineData = mutableMapOf<Int, String?>()
             repeat(lineDataSize) {
                 lineData[s.readInt()] = s.readUTF()
-            }*/
+            }
             val localsSize = s.readInt()
             val locals = mutableListOf<String>()
             repeat(localsSize) {
@@ -35,20 +35,20 @@ class ChunkDebugInfo(
                 val name = s.readUTF()
                 classData[name] = ClassData.read(s)
             }
-            return ChunkDebugInfo(IntArray(linesSize), file, name, mapOf(), listOf(), classData.toMap())
+            return ChunkDebugInfo(lines, file, name, lineData, locals, classData.toMap())
         }
     }
 
     fun write(s: DataOutputStream){
         s.writeInt(lines.size)
-        //lines.forEach { s.writeInt(it) }
+        lines.forEach { s.writeInt(it) }
         s.writeUTF(file ?: "<unknown>")
         s.writeUTF(name)
-        /*s.writeInt(lineData.size)
+        s.writeInt(lineData.size)
         lineData.forEach { line, data ->
             s.writeInt(line)
             s.writeUTF(data ?: "<unknown>")
-        }*/
+        }
         s.writeInt(locals.size)
         locals.forEach { s.writeUTF(it) }
         s.writeInt(classData.size)
@@ -125,7 +125,7 @@ class Chunk(
 ) {
 
     companion object {
-        fun read(s: DataInputStream): Chunk {
+        fun read(s: DataInputStream, vm: VM): Chunk {
             val codeSize = s.readInt()
             val code = ByteArray(codeSize)
             s.readFully(code)
@@ -142,7 +142,7 @@ class Chunk(
             val constants = Array<AnySLValue>(constantsSize) { SLNil }
 
             for (i in 0 until constantsSize) {
-                constants[i] = AnySLValue.read(s)
+                constants[i] = AnySLValue.read(s, vm)
             }
 
             return Chunk(code, exceptions.toMap(), constants, ChunkDebugInfo.read(s))

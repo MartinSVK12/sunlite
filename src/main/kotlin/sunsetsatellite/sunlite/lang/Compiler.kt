@@ -116,7 +116,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
             emitByte(Opcodes.RETURN, statements.lastOrNull())
         }
 
-        if (Sunlite.showDisassembly && (currentFile == sunlite.args[0] || Sunlite.showOtherDisassembly)) {
+        if (Sunlite.showDisassembly && (Sunlite.showOtherDisassembly || currentFile == sunlite.args[0])) {
             sunlite.printDebug(Disassembler.disassembleChunk(chunk.toImmutable()))
         }
 
@@ -642,7 +642,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
     override fun visitCallExpr(expr: Expr.Call) {
         compile(expr.callee)
         val argCount: Int = argumentList(expr)
-        expr.typeArgs.forEach { emitConstant(SLType(it.type), expr) }
+        expr.typeArgs.forEach { emitConstant(SLType(it.type, vm), expr) }
         val typeArgCount = expr.typeArgs.size
         if(expr.safe){
             emitByte(Opcodes.TRUE, expr)
@@ -739,14 +739,14 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
 
     override fun visitCheckExpr(expr: Expr.Check) {
         compile(expr.left)
-        val index = addConstant(SLType(expr.right), expr)
+        val index = addConstant(SLType(expr.right, vm), expr)
         emitByte(Opcodes.CHECK, expr)
         emitShort(index, expr)
     }
 
     override fun visitCastExpr(expr: Expr.Cast) {
         compile(expr.left)
-        val index = addConstant(SLType(expr.right), expr)
+        val index = addConstant(SLType(expr.right, vm), expr)
         emitByte(Opcodes.CAST, expr)
         emitShort(index, expr)
     }
@@ -960,11 +960,16 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
 
     override fun visitFunctionStmt(stmt: Stmt.Function) {
         val constantIndex: Int = addIdentifier(stmt.name.lexeme, stmt)
-        markInitialized()
         if (stmt.type == FunctionType.FUNCTION && stmt.receiver == null) {
             makeFunction(stmt)
-            defineVariable(constantIndex, stmt)
+            if(localScopeDepth > 0){
+                val local = addLocal(stmt.name, stmt)
+                defineVariable(local, stmt, true)
+            } else {
+                defineVariable(constantIndex, stmt)
+            }
         } else if(stmt.type == FunctionType.FUNCTION && stmt.receiver != null) {
+            markInitialized()
             isCurrentFunctionExtension = true
             compile(Expr.Variable(stmt.receiver))
             makeFunction(stmt)
@@ -973,6 +978,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
             emitByte(Opcodes.POP, stmt)
             isCurrentFunctionExtension = false
         } else {
+            markInitialized()
             makeFunction(stmt)
         }
     }
@@ -1171,14 +1177,14 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
 
         for (param in stmt.typeParameters) {
             val name = addIdentifier(param.token.lexeme, stmt)
-            emitConstant(SLType(param.type), stmt)
+            emitConstant(SLType(param.type, vm), stmt)
             emitByte(Opcodes.TYPE_PARAM, stmt)
             emitShort(name, stmt)
         }
 
         for (vars in stmt.fieldDefaults) {
             val name = addIdentifier(vars.name.lexeme, stmt)
-            emitConstant(SLType(vars.type), vars)
+            emitConstant(SLType(vars.type, vm), vars)
             if (vars.modifier == FieldModifier.STATIC || vars.modifier == FieldModifier.STATIC_CONST) {
                 emitByte(Opcodes.STATIC_FIELD, stmt)
             } else {

@@ -21,6 +21,10 @@ object DefaultNatives : Natives {
             natives[function.name] = SLNativeFuncObj(function)
         }
 
+        override fun removeNative(name: String) {
+            natives.remove(name)
+        }
+
         override fun getNatives(): Map<String, AnySLValue> {
             return natives
         }
@@ -292,6 +296,8 @@ object DefaultNatives : Natives {
                     return SLInt(obj.value.size)
                 } else if(obj is SLTableObj){
                     return SLInt(obj.value.internal().size)
+                } else if(obj is SLTupleObj){
+                    return SLInt(obj.value.size)
                 }
                 return SLInt(-1)
             }
@@ -332,6 +338,49 @@ object DefaultNatives : Natives {
                 return SLClassObj(obj.value.clazz)
             }
         })
+
+        natives.defineNative(object : SLNativeFunction("load", Type.Union(listOf(Type.NIL,Type.CLASS)), 1) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                vm.isType<String>(args[0])?.let {
+                    return vm.findClass(it) ?: SLNil
+                }
+                return SLNil
+            }
+        })
+
+        //todo: think about if this is the best idea
+        /*natives.defineNative(object : SLNativeFunction("load", Type.Union(listOf(Type.NIL, Type.ofFunction("", Type.NIL, listOf()))), 1) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                vm.isType<String>(args[0])?.let {
+                    return SLClosureObj(SLClosure(vm.sunlite.compile(it) ?: return SLNil))
+                }
+                return SLNil
+            }
+        })
+
+        natives.defineNative(object : SLNativeFunction("loadFile", Type.Union(listOf(Type.NIL, Type.ofFunction("", Type.NIL, listOf()))), 1) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                vm.isType<String>(args[0])?.let {
+                    return SLClosureObj(SLClosure(vm.sunlite.compile(vm.sunlite.readFunction.apply(it) ?: return SLNil, it) ?: return SLNil))
+                }
+                return SLNil
+            }
+        })*/
 
         /*natives.defineNative(object : SLNativeFunction("load", Type.ofFunction("", Type.NIL, listOf()), 1) {
             override fun call(
@@ -417,6 +466,16 @@ object DefaultNatives : Natives {
     }
 
     fun registerString(natives: NativesContainer) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#find", Type.Union(listOf(Type.STRING, Type.NIL)), 2) {
+            override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
+                vm.isType<String>(args[0])?.let { s -> vm.isType<String>(args[1])?.let { pattern ->
+                    pattern.toRegex().find(s)?.let { return SLString(it.value) }
+                    return SLNil
+                } }
+                return SLNil
+            }
+        })
+
         natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#len", Type.INT, 1) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
@@ -435,8 +494,13 @@ object DefaultNatives : Natives {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 val from = (args[1] as SLNumber).value.toInt()
-                val to = (args[2] as SLNumber).value.toInt()
-                return SLString(s.substring(from, to))
+                val to = (args[2] as SLNumber).value.toInt().coerceAtMost(s.length)
+                try {
+                    return SLString(s.substring(from, to))
+                } catch (e: IndexOutOfBoundsException) {
+                    vm.runtimeError(VMExceptions.INDEX_OUT_OF_BOUNDS, e.message ?: "null")
+                }
+                return SLString("")
             }
         })
 
@@ -485,7 +549,12 @@ object DefaultNatives : Natives {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 val index = (args[1] as SLInt).value
-                return SLString(s[index].toString())
+                try {
+                    return SLString(s[index].toString())
+                } catch (e: IndexOutOfBoundsException) {
+                    vm.runtimeError(VMExceptions.INDEX_OUT_OF_BOUNDS, e.message ?: "null")
+                }
+                return SLString("")
             }
         })
     }

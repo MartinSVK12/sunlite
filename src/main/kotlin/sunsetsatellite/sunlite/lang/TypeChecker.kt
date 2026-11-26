@@ -326,7 +326,7 @@ class TypeChecker(val sunlite: Sunlite, val vm: VM?) : Expr.Visitor<Unit>, Stmt.
     }
 
     override fun visitThrowStmt(stmt: Stmt.Throw) {
-        checkType(Type.ofObject("Exception"), stmt.expr.getExprType(), token = stmt.keyword)
+        checkType(Type.ofObject("sunlite::stdlib::exception::Exception"), stmt.expr.getExprType(), token = stmt.keyword)
     }
 
     override fun visitAnnotationStmt(stmt: Stmt.Annotation) {
