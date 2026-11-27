@@ -34,7 +34,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     var currentException: AnySLValue? = null
     val exceptionStacktrace: Stack<CallFrame> = Stack()
 
-    var moduleLoader: SLClassInstance? = null
+    var classLoader: SLClassInstance? = null
     var exitingValue: AnySLValue? = null
     var yieldValue: AnySLValue? = null
 
@@ -1590,7 +1590,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             //subVM.moduleCache.putAll(moduleCache)
             subVM.classes.putAll(classes)
             subVM.globals.putAll(globals)
-            subVM.moduleLoader = moduleLoader
+            subVM.classLoader = classLoader
             subVM.call(func, 0, internal = true)
             subVM.currentFrame = subVM.frameStack.peek()
             if(args != null){
@@ -1622,7 +1622,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             //subVM.moduleCache.putAll(moduleCache)
             subVM.classes.putAll(classes)
             subVM.globals.putAll(globals)
-            subVM.moduleLoader = moduleLoader
+            subVM.classLoader = classLoader
 	        if (subVM.findClass(name) != null) {
                 subVM.state = ThreadState.INITIALIZED
                 subVM.run()

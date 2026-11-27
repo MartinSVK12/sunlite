@@ -104,7 +104,7 @@ object DefaultNatives : Natives {
                     threadVm.globals["<thread>"] = SLClassInstanceObj(thread)
                     threadVm.compiled = vm.compiled
                     threadVm.depth = vm.depth+1
-                    threadVm.moduleLoader = vm.moduleLoader
+                    threadVm.classLoader = vm.classLoader
                     val f = args[1] as SLClosureObj
                     threadVm.call(f,0)
                     threadVm.currentFrame = threadVm.frameStack.peek()
@@ -320,9 +320,9 @@ object DefaultNatives : Natives {
 
     fun registerCore(natives: NativesContainer) {
         natives.defineNative(object : SLNativeFunction(
-            "setModuleLoader",
+            "setClassLoader",
             Type.NIL,
-            arrayOf(Type.ofObject("sunlite::stdlib::loader::ModuleLoader"))) {
+            arrayOf(Type.ofObject("sunlite::stdlib::loader::ClassLoader"))) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -331,30 +331,30 @@ object DefaultNatives : Natives {
             ): AnySLValue {
                 val arg = args[0]
                 if(arg is SLNil){
-                    vm.moduleLoader = null
-                    vm.sunlite.printDebug("Module loader set to null from '${vm.frameStack.peek()}'!")
+                    vm.classLoader = null
+                    vm.sunlite.printDebug("Class loader set to null from '${vm.frameStack.peek()}'!")
                     return SLNil
                 }
                 val obj = arg.value
-                vm.typeChecker.checkType(Type.ofObject("sunlite::stdlib::loader::ModuleLoader"), Type.fromValue(obj), true)
-                vm.moduleLoader = obj as SLClassInstance
+                vm.typeChecker.checkType(Type.ofObject("sunlite::stdlib::loader::ClassLoader"), Type.fromValue(obj), true)
+                vm.classLoader = obj as SLClassInstance
                 if(vm.sunlite.debug) {
-                    vm.sunlite.printDebug("Module loader set to '${Type.fromValue(obj)}' from '${vm.frameStack.peek()}'!")
+                    vm.sunlite.printDebug("Class loader set to '${Type.fromValue(obj)}' from '${vm.frameStack.peek()}'!")
                 }
                 return SLNil
             }
         })
 
         natives.defineNative(object : SLNativeFunction(
-            "getModuleLoader",
-            Type.Union(listOf(Type.ofObject("sunlite::stdlib::loader::ModuleLoader"), Type.NIL))) {
+            "getClassLoader",
+            Type.Union(listOf(Type.ofObject("sunlite::stdlib::loader::ClassLoader"), Type.NIL))) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
                 typeArgs: Array<SLType>,
                 receiver: AnySLValue?
             ): AnySLValue {
-                return vm.moduleLoader?.let { SLClassInstanceObj(it) } ?: SLNil
+                return vm.classLoader?.let { SLClassInstanceObj(it) } ?: SLNil
             }
         })
 
