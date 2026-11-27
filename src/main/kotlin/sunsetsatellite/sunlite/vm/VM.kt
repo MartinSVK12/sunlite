@@ -1227,8 +1227,8 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     }
 
     fun callNative(callee: SLNativeFuncObj, argCount: Int, typeArgCount: Int = 0, receiverObj: AnySLValue? = null): Boolean {
-        if (callee.value.arity != -1 && argCount != callee.value.arity) {
-            runtimeError(INVALID_ARGUMENTS,"Expected ${callee.value.arity} arguments but got ${argCount}.")
+        if (!callee.value.varargs && argCount != callee.value.arity.size) {
+            runtimeError(INVALID_ARGUMENTS,"Expected ${callee.value.arity.size} arguments but got ${argCount}.")
             return false
         }
 
@@ -1239,7 +1239,13 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
         frameStack.peek().stack.removeAt((frameStack.peek().stack.size - 1) - argCount - typeArgCount)
         val typeArgs: Array<SLType> = Array(typeArgCount) { _ -> (frameStack.peek().pop() as SLType) }
-        val args: Array<AnySLValue> = Array(argCount) { _ -> frameStack.peek().pop() }
+        val args: Array<AnySLValue> = Array(argCount) { i ->
+            val value = frameStack.peek().pop()
+            if (!callee.value.varargs && !typeChecker.checkType(callee.value.arity[(argCount-i)-1], Type.fromValue(value.value), true)) {
+                return false
+            }
+            value
+        }
 	    typeArgs.reverse()
         args.reverse()
         val value = callee.value.call(this, args, typeArgs, receiverObj)
