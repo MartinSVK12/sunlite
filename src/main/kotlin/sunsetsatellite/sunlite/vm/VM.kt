@@ -735,7 +735,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                 }
                 return
             } else {
-                printStacktrace("InternalError: $e")
+                //printStacktrace("InternalError: $e")
                 throw e
             }
         }
@@ -1330,12 +1330,12 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             return globals[path] as SLClassObj
         }
         val paths = path.split("::").toMutableList()
-        if(paths.size <= 1) {
-            if(moduleLoader != null){
-                //todo:
-                return noClassFound(path)
-            } else noClassFound(path)
-        }
+        //if(paths.size <= 1) {
+        //    if(moduleLoader != null){
+        //        //todo:
+        //        return noClassFound(path)
+        //    } else noClassFound(path)
+        //}
         val first = paths.removeFirst()
         val last = paths.removeLast()
         var current: SLModule? = findModule(first)?.value ?: return noClassFound(path)
@@ -1389,14 +1389,14 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     }
 
     fun getModule(name: String): SLModuleObj? {
-        if(moduleLoader != null){
-            //todo:
-            return null
-        } else {
+        //if(moduleLoader != null){
+        //    //todo:
+        //    return null
+        //} else {
             val module = getModuleNative(name) ?: return null
             globals[module.name] = SLModuleObj(module)
             return SLModuleObj(module)
-        }
+        //}
     }
 
     fun getModuleNative(name: String): SLModule? {

@@ -49,15 +49,15 @@ class SLModule(
     }
 
     fun getModule(vm: VM, path: Path): SLModuleObj? {
-        if(loader != null){
-            //todo:
-            return null
-        } else {
+        //if(loader != null){
+        //    //todo:
+        //    return null
+        //} else {
             val fullPath = this.path.resolve(path)
             if(!vm.sunlite.pathExistsFunction.apply(fullPath)) return null
             val module = getModuleNative(vm, path) ?: return null
             return SLModuleObj(module)
-        }
+        //}
     }
 
     fun loadModule(vm: VM) {
@@ -65,12 +65,21 @@ class SLModule(
 			vm.sunlite.printDebug("Loading module: '${this.name}'.")
 		}
         if(initializer == null && !empty){
-            if(loader != null){
-                //todo:
-                return
-            } else {
+            //if(loader != null){
+            //    val method = loader!!.clazz.methods["loadModule"]!!
+            //    val v = vm.internalCall(method, listOf(SLClassInstanceObj(loader!!), SLString(name), SLString(path.toString())))
+            //    when (v) {
+            //        is SLClosureObj -> {
+            //            initializer = v
+            //        }
+            //
+            //        else -> {
+            //            loadModuleNative(vm)
+            //        }
+            //    }
+            //} else {
                 loadModuleNative(vm)
-            }
+            //}
         }
     }
 

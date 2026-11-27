@@ -524,7 +524,7 @@ class SLArrayObj(value: SLArray) : SLObj<SLArray>(value, 10) {
 
     companion object {
         fun of(vm: VM, type: Type, vararg values: Any?): SLArrayObj {
-            val arr = SLArray(values.size, vm, Type.ofArray(type))
+            val arr = SLArray(values.size, vm, type)
             arr.overwrite(values.map { of(it, vm) }.toTypedArray())
             return SLArrayObj(arr)
         }

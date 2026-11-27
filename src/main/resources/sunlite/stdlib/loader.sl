@@ -1,6 +1,6 @@
 module std::loader;
 
-interface ModuleLoader {
+interface ClassLoader {
     func findClass(name: String): Class?
-    func loadModule(name: String, path: String): Function<Nil>?
+    //func loadModule(name: String, path: String): Function<Nil>?
 }

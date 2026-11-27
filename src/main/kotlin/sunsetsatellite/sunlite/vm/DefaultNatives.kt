@@ -5,8 +5,10 @@ import sunsetsatellite.sunlite.lang.CompilerError
 import sunsetsatellite.sunlite.lang.Sunlite
 import sunsetsatellite.sunlite.lang.Type
 import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import kotlin.concurrent.thread
 import kotlin.math.*
 import kotlin.random.Random
@@ -185,7 +187,7 @@ object DefaultNatives : Natives {
 
     fun registerSDK(natives: NativesContainer) {
         natives.defineNative(object : SLNativeFunction(
-            "sunlite::sdk::compiler::Compiler#compile",
+            "sunlite::sdk::compiler::Compiler#compileFile",
             Type.Union(Type.ofArray(Type.STRING), Type.BOOLEAN),
             arrayOf(Type.STRING, Type.STRING, Type.ofArray(Type.STRING))) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
@@ -215,6 +217,47 @@ object DefaultNatives : Natives {
                     return SLBool.FALSE
                 } }
                 return SLBool.FALSE
+            }
+        })
+
+        natives.defineNative(object : SLNativeFunction(
+            "sunlite::sdk::compiler::Compiler#compile",
+            Type.Union(Type.ofArray(Type.STRING), Type.ofArray(Type.BYTE)),
+            arrayOf(Type.STRING, Type.ofArray(Type.STRING))) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                val src = args[0].value as String
+                val paths = (args[1].value as SLArray).internal().map { vm.isType<String>(it)!! }
+                val sunlite = Sunlite(vm.sunlite)
+                sunlite.reset()
+                sunlite.path.addAll(paths)
+                sunlite.dontRun = true
+                val errs = mutableListOf<String>()
+                sunlite.compilerDataReceivers.add(object : CompilerDataReceiver {
+                    override fun error(error: CompilerError) {
+                        errs.add("[${error.token.file}, line ${error.token.line}${", ${error.token.pos}"}] Error: ${error.message}")
+                    }
+                })
+                val bytes = mutableListOf<Byte>()
+                try {
+                    sunlite.runString(src, null)
+                        ?.frameStack?.peek()?.closure?.function
+                        ?.write(DataOutputStream(object : OutputStream() {
+                            override fun write(b: Int) {
+                                bytes.add(b.toByte())
+                            }
+                        })) ?: return SLArrayObj.of(vm, Type.STRING, *errs.toTypedArray())
+                    return SLArrayObj.of(vm, Type.BYTE, *bytes.toTypedArray())
+                } catch (e: Exception) {
+                    if(vm.sunlite.stacktrace){
+                        e.printStackTrace()
+                    }
+                    return SLArrayObj.of(vm, Type.STRING, e.message ?: "Compilation failed.")
+                }
             }
         })
     }
@@ -572,6 +615,31 @@ object DefaultNatives : Natives {
                     }
                 }
                 return SLNil
+            }
+        })
+
+        natives.defineNative(object : SLNativeFunction(
+            "load",
+            Type.nullable(Type.ofFunction("", Type.NIL, listOf())),
+            arrayOf(Type.ofArray(Type.BYTE))) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                val bytes = (args[0].value as SLArray).internal().map { it.value as Byte }.toByteArray()
+                try {
+                    bytes.inputStream().use { s ->
+                        val program: SLFunction = SLFunction.read(DataInputStream(s), vm)
+                        program.chunk.debugInfo.classData.forEach { (string, data) ->
+                            vm.classes[string] = data
+                        }
+                        return SLClosureObj(SLClosure(program))
+                    }
+                } catch (e: Exception){
+                    return SLNil
+                }
             }
         })
 
