@@ -1329,6 +1329,11 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         if(globals[path] != null){
             return globals[path] as SLClassObj
         }
+        if(classLoader != null){
+            val method = classLoader!!.clazz.methods["findClass"]!!
+            val clazz = internalCall(method, listOf(SLClassInstanceObj(classLoader!!), SLString(name)))
+            if (clazz is SLClassObj) return clazz
+        }
         val paths = path.split("::").toMutableList()
         //if(paths.size <= 1) {
         //    if(moduleLoader != null){
