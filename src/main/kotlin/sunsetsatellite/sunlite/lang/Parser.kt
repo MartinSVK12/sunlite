@@ -663,7 +663,7 @@ class Parser(
         currentClass = name
         addAlias(rawName, name)
 
-        val superclass = Variable(Token.identifier("Enum", previous()))
+        val superclass = Variable(Token.identifier("sunlite::stdlib::enum::Enum", previous()))
 
         consume(LEFT_BRACE, "Expected '{' before enum body.")
 

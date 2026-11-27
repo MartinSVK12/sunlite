@@ -2,7 +2,7 @@
   <configuration default="false" name="Sunlite Compile" type="JetRunConfigurationType">
     <option name="MAIN_CLASS_NAME" value="sunsetsatellite.sunlite.lang.Sunlite" />
     <module name="sunsetsatellite.sunlite.main" />
-    <option name="PROGRAM_PARAMETERS" value="&quot;./test.sl&quot; &quot;.&quot; &quot;compile;compileDeps;debug;stacktrace&quot; &quot;&quot;" />
+    <option name="PROGRAM_PARAMETERS" value="&quot;./test.sl&quot; &quot;.&quot; &quot;compile;compileDeps;asm;otherAsm;debug;stacktrace&quot; &quot;&quot;" />
     <shortenClasspath name="NONE" />
     <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/src/test/resources" />
     <method v="2">

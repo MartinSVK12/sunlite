@@ -22,6 +22,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     }
 
     var state: ThreadState = ThreadState.UNINITIALIZED
+    var name: String = "Main thread"
 
     var ignoreBreakpoints: Boolean = false
     var breakpointHit: Boolean = false
@@ -51,6 +52,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     var internal: Boolean = false
     var compiled: Boolean = false
 
+    var depth: Int = 0
     var instCounter: BigInteger = BigInteger.ZERO
 
     init {
@@ -111,7 +113,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                 if (sunlite.bytecodeDebug /*&& !noExceptions*/) {
                     val sb = StringBuilder()
                     if(internal){
-                        sb.append("INTERNAL\n")
+                        sb.append("INTERNAL $depth\n")
                     }
                     sb.append("STACK @ ${fr.closure.function.chunk.debugInfo.file}::${fr.closure.function.name}${Type.fromValue(
                         fr.closure.function
@@ -794,15 +796,15 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
     fun yield(value: AnySLValue){
         if(state != ThreadState.RUNNING){
-            throw VMError("Cannot yield from non-running thread")
+            return
         }
         if(sunlite.debug){
             if(sunlite.stacktrace){
                 sunlite.printDebug()
-                sunlite.printDebug(getStacktrace("VM suspended with value: $value"))
+                sunlite.printDebug(getStacktrace("Thread '$name' suspended with value: $value"))
                 Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
             } else {
-                sunlite.printDebug("VM suspended with value: $value")
+                sunlite.printDebug("Thread '$name' suspended with value: $value")
             }
 
         }
@@ -812,16 +814,16 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
     fun resume(value: AnySLValue): AnySLValue? {
 	    if (state != ThreadState.SUSPENDED) {
-            throw VMError("Can only resume suspended threads")
+            return null
         }
 	    state = ThreadState.RUNNING
         if(sunlite.debug){
             if(sunlite.stacktrace){
                 sunlite.printDebug()
-                sunlite.printDebug(getStacktrace("VM resumed with values: $yieldValue, $value"))
+                sunlite.printDebug(getStacktrace("Thread '$name' resumed with values: $yieldValue, $value"))
                 Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
             } else {
-                sunlite.printDebug("VM resumed with values: $yieldValue, $value")
+                sunlite.printDebug("Thread '$name' resumed with values: $yieldValue, $value")
             }
         }
         frameStack.peek().pop()
@@ -1316,7 +1318,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             sunlite.printDebug("Finding class: '$path'.")
         }
         if(globals[path] != null){
-            return globals[path]?.value as? SLClassObj
+            return globals[path] as SLClassObj
         }
         val paths = path.split("::").toMutableList()
         if(paths.size <= 1) {
@@ -1574,6 +1576,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             val subVM = VM(sunlite, arrayOf())
             subVM.internal = true
             subVM.compiled = compiled
+            subVM.depth = depth + 1
             //subVM.imports.putAll(imports)
             //subVM.moduleCache.putAll(moduleCache)
             subVM.classes.putAll(classes)
@@ -1605,6 +1608,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             subVM.noExceptions = true
             subVM.internal = true
             subVM.compiled = compiled
+            subVM.depth = depth + 1
             //subVM.imports.putAll(imports)
             //subVM.moduleCache.putAll(moduleCache)
             subVM.classes.putAll(classes)

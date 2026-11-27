@@ -1123,7 +1123,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
         val nameConstant = addIdentifier(className.lexeme, stmt)
         declareVariable(className, stmt)
 
-        if(stmt.superclass?.name?.lexeme == "sunlite::stdlib::enums::Enum"){
+        if(stmt.superclass?.name?.lexeme == "sunlite::stdlib::enum::Enum"){
             emitByte(Opcodes.TRUE, stmt)
         } else {
             emitByte(Opcodes.FALSE, stmt)
@@ -1214,7 +1214,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
             }
         }
 
-        if(stmt.superclass?.name?.lexeme == "sunlite::stdlib::enums::Enum"){
+        if(stmt.superclass?.name?.lexeme == "sunlite::stdlib::enum::Enum"){
             emitByte(Opcodes.LOCK, stmt)
         }
 

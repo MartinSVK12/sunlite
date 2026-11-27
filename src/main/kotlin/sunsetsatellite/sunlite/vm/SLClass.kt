@@ -20,17 +20,6 @@ class SLClass(
     }
 
     fun copy(): SLClass {
-        return SLClass(
-            name,
-            methods.mapValues { it.value.copy() as SLClosureObj }.toMutableMap(),
-            fieldDefaults.mapValues { it.value.copy() }.toMutableMap(),
-            staticFields.mapValues { it.value.copy() }.toMutableMap(),
-            typeParams.toMutableMap(),
-            isAbstract,
-            isInterface,
-            isSealed,
-            isEnum,
-            isLocked
-        )
+        return this
     }
 }

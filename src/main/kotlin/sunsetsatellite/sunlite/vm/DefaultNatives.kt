@@ -40,6 +40,70 @@ object DefaultNatives : Natives {
         registerMath(consumer)
         registerReflect(consumer)
         registerSDK(consumer)
+        registerThread(consumer)
+    }
+
+    fun registerThread(natives: NativesContainer) {
+        natives.defineNative(object : SLNativeFunction(
+            "sunlite::stdlib::thread::Thread#getState",
+            Type.ofObject("sunlite::stdlib::thread::ThreadState"),
+            0) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                val thread: SLClassInstance = (receiver as SLClassInstanceObj).value
+                val stateClass = vm.findClass("sunlite::stdlib::thread::ThreadState")?.value ?: return SLNil
+                if(!thread.fields.containsKey("<vm>")){
+                    return stateClass.staticFields["UNINITIALIZED"]?.value ?: SLNil
+                } else {
+                    val threadVm = (thread.fields["<vm>"]?.value as? SLForeignObject)?.value as? VM ?: return SLNil
+                    return stateClass.staticFields[threadVm.state.name]?.value ?: SLNil
+                }
+            }
+        })
+
+        natives.defineNative(object : SLNativeFunction(
+            "sunlite::stdlib::thread::Thread#getName",
+            Type.nullable(Type.STRING),
+            0) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                val thread: SLClassInstance = (receiver as SLClassInstanceObj).value
+                if(!thread.fields.containsKey("<vm>")){
+                    return SLNil
+                } else {
+                    val threadVm = (thread.fields["<vm>"]?.value as? SLForeignObject)?.value as? VM ?: return SLNil
+                    return SLString(threadVm.name)
+                }
+            }
+        })
+
+        natives.defineNative(object : SLNativeFunction(
+            "sunlite::stdlib::thread::Thread#start",
+            Type.NIL,
+            2) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                val thread: SLClassInstance = (receiver as SLClassInstanceObj).value
+                if(!thread.fields.containsKey("<vm>")){
+                    return SLNil
+                } else {
+                    vm.runtimeError(VMExceptions.INVALID_OPERATION,"Thread already started!")
+                    return SLNil
+                }
+            }
+        })
     }
 
     fun registerSDK(natives: NativesContainer) {
@@ -163,6 +227,13 @@ object DefaultNatives : Natives {
                 receiver: AnySLValue?
             ): AnySLValue {
                 return vm.moduleLoader?.let { SLClassInstanceObj(it) } ?: SLNil
+            }
+        })
+
+        natives.defineNative(object : SLNativeFunction("yield", Type.NULLABLE_ANY, 1) {
+            override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
+                vm.yield(args[0])
+                return SLNil
             }
         })
 
@@ -467,7 +538,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::enums::Enum#entries", Type.ofArray(Type.ofObject("sunlite::stdlib::enums::Enum")), 0) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::enum::Enum#entries", Type.ofArray(Type.ofObject("sunlite::stdlib::enum::Enum")), 0) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -488,13 +559,13 @@ object DefaultNatives : Natives {
                         }
 	                }
                 val list = mutableListOf<AnySLValue>()
-                clazz.staticFields.filter { Type.contains(it.value.type, Type.ofObject("sunlite::stdlib::enums::Enum"), vm, vm.sunlite) }.forEach {
+                clazz.staticFields.filter { Type.contains(it.value.type, Type.ofObject("sunlite::stdlib::enum::Enum"), vm, vm.sunlite) }.forEach {
                     list.add(it.value.value)
                 }
-                return SLArrayObj(SLArray(list.size, vm, Type.ofObject("sunlite::stdlib::enums::Enum")).overwrite(list.toTypedArray()))
+                return SLArrayObj(SLArray(list.size, vm, Type.ofObject("sunlite::stdlib::enum::Enum")).overwrite(list.toTypedArray()))
             }
         })
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::enums::Enum#fromName", Type.ofObject("sunlite::stdlib::enums::Enum"), 1) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::enum::Enum#fromName", Type.ofObject("sunlite::stdlib::enum::Enum"), 1) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -515,7 +586,7 @@ object DefaultNatives : Natives {
                         }
                     }
                 val name: String = (args[0] as SLString).value
-                clazz.staticFields.filter { Type.contains(it.value.type, Type.ofObject("sunlite::stdlib::enums::Enum"), vm, vm.sunlite) }.forEach {
+                clazz.staticFields.filter { Type.contains(it.value.type, Type.ofObject("sunlite::stdlib::enum::Enum"), vm, vm.sunlite) }.forEach {
                     if(it.key == name){
                         return it.value.value
                     }

@@ -1,4 +1,4 @@
-module std::enums;
+module std::enum;
 
 abstract class Enum {
     static native func entries(): Array<Enum>

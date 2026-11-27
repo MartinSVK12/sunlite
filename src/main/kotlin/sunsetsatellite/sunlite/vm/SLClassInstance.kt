@@ -14,7 +14,7 @@ class SLClassInstance(
 
     fun copy(): SLClassInstance {
         return SLClassInstance(
-            clazz.copy(),
+            clazz,
             typeParams.toMutableMap(),
             fields.mapValues { it.value.copy() }.toMutableMap()
         )

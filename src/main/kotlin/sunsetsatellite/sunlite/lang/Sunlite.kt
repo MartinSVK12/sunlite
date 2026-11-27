@@ -187,7 +187,7 @@ class Sunlite(val args: Array<String>) {
 		autoImported["sunlite::stdlib::object"] = listOf("Object")
 		autoImported["sunlite::stdlib::exception"] = listOf("Exception")
 		autoImported["sunlite::stdlib::string"] = listOf("Strings")
-		autoImported["sunlite::stdlib::enums"] = listOf("Enum")
+		autoImported["sunlite::stdlib::enum"] = listOf("Enum")
 		autoImported["sunlite::stdlib::array"] = listOf("Arrays", "ArrayIterator")
 	}
 
@@ -195,7 +195,7 @@ class Sunlite(val args: Array<String>) {
 	    autoImported["sunlite::stdlib::object"] = listOf("Object")
 	    autoImported["sunlite::stdlib::exception"] = listOf("Exception")
 	    autoImported["sunlite::stdlib::string"] = listOf("Strings")
-	    autoImported["sunlite::stdlib::enums"] = listOf("Enum")
+	    autoImported["sunlite::stdlib::enum"] = listOf("Enum")
 	    autoImported["sunlite::stdlib::array"] = listOf("Arrays", "ArrayIterator")
 
 	    compileStep = 0

@@ -31,7 +31,7 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.28.0")
 }
 
-/*task("lsp", Jar::class) {
+task("lsp", Jar::class) {
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
     manifest {
         attributes["Main-Class"] = "sunsetsatellite.sunlite.lsp.LSPLauncher"
@@ -42,4 +42,4 @@ dependencies {
     })
     archiveFileName.set("sunlite-lsp.jar")
     with(tasks.jar.get())
-}*/
+}
