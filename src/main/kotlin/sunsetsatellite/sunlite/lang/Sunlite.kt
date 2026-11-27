@@ -176,6 +176,7 @@ class Sunlite(val args: Array<String>) {
 		dontRun = false
 		hadError = false
 		hadRuntimeError = false
+        useRealThreads = true
 		compileStep = 0
 		path.clear()
 		includes.clear()
@@ -904,4 +905,6 @@ class Sunlite(val args: Array<String>) {
 	var showAST: Boolean = false
 
 	var showTypeCollection: Boolean = false
+
+    var useRealThreads: Boolean = true
 }

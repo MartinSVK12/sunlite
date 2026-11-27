@@ -21,7 +21,9 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         TERMINATED
     }
 
+    @Volatile
     var state: ThreadState = ThreadState.UNINITIALIZED
+
     var name: String = "Main thread"
 
     var ignoreBreakpoints: Boolean = false
@@ -74,6 +76,8 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         fun arrayOfNils(size: Int): Array<AnySLValue> {
             return Array(size) { SLNil }
         }
+
+        val threads: MutableMap<SLClassInstance, Pair<Thread?, VM>> = mutableMapOf()
     }
 
     val frameStack: Stack<CallFrame> = Stack()
@@ -832,7 +836,6 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         frameStack.peek().push(SLTupleObj(tuple))
         val v = yieldValue
         yieldValue = null
-	    run()
         return v
     }
 
@@ -1718,7 +1721,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         val trace = (e.value.fields["stacktrace"]?.value?.value as SLArray?)?.internal()
         val cause = e.value.fields["cause"]?.value
         val sb = StringBuilder()
-        sb/*.append(e.value.clazz.name).append(": ")*/.append(message).append("\n")
+        sb.append("Exception in thread '${name}': ")/*.append(e.value.clazz.name).append(": ")*/.append(message).append("\n")
         trace?.forEach {
             sb
                 .append("\tat ")
@@ -1738,14 +1741,14 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     fun getStacktrace(s: String): String {
         val fr = frameStack.lastOrNull()
         val sb = StringBuilder()
-        sb.append(s).append("\n")
+        sb.append("Exception in thread '${name}': ").append(s).append("\n")
         for (frame in frameStack) {
             try {
                 sb.append("\tat ")
                 sb.append(frame)
                 sb.append("\n")
             } catch (e: Exception) {
-                sb.append("<error>")
+                sb.append("\n<frame unavailable>")
             }
         }
 

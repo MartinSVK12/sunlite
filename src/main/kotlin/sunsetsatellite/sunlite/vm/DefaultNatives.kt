@@ -7,6 +7,7 @@ import sunsetsatellite.sunlite.lang.Type
 import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
+import kotlin.concurrent.thread
 import kotlin.math.*
 import kotlin.random.Random
 import kotlin.system.exitProcess
@@ -86,7 +87,7 @@ object DefaultNatives : Natives {
         natives.defineNative(object : SLNativeFunction(
             "sunlite::stdlib::thread::Thread#start",
             Type.NIL,
-            arrayOf(Type.STRING, Type.FUNCTION)) {
+            arrayOf(Type.STRING, Type.FUNCTION, Type.ofArray(Type.STRING))) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -95,11 +96,89 @@ object DefaultNatives : Natives {
             ): AnySLValue {
                 val thread: SLClassInstance = (receiver as SLClassInstanceObj).value
                 if(!thread.fields.containsKey("<vm>")){
+                    val threadVm = VM(vm.sunlite, (args[2] as SLArrayObj).value.internal().map { it.value.toString() }.toTypedArray())
+                    val name = (args[0] as SLString).value
+                    threadVm.name = name
+                    threadVm.globals["<thread>"] = SLClassInstanceObj(thread)
+                    threadVm.compiled = vm.compiled
+                    threadVm.depth = vm.depth+1
+                    threadVm.moduleLoader = vm.moduleLoader
+                    val f = args[1] as SLClosureObj
+                    threadVm.call(f,0)
+                    threadVm.currentFrame = threadVm.frameStack.peek()
+                    threadVm.state = VM.ThreadState.INITIALIZED
+                    thread.fields["<vm>"] = SLField(Type.UNKNOWN, SLForeignObject(threadVm))
+                    var t: Thread? = null
+                    if(vm.sunlite.useRealThreads){
+                        t = thread(name = name, start = false) {
+                            while(threadVm.state != VM.ThreadState.TERMINATED){
+                                try {
+                                    while(threadVm.state == VM.ThreadState.SUSPENDED) {
+                                        Thread.onSpinWait()
+                                        // waiting
+                                    }
+                                    threadVm.run()
+                                } catch (e: UnhandledException) {
+                                    if (threadVm.sunlite.stacktrace) {
+                                        e.printStackTrace()
+                                    }
+                                    threadVm.printStacktrace(e.e)
+
+                                } catch (e: VMError) {
+                                    e.printStackTrace()
+                                } catch (e: Exception) {
+                                    if (threadVm.sunlite.stacktrace) {
+                                        e.printStackTrace()
+                                    }
+                                    threadVm.printStacktrace("InternalError: $e")
+                                }
+                                if(threadVm.state == VM.ThreadState.RUNNING) {
+                                    threadVm.state = VM.ThreadState.TERMINATED
+                                }
+                            }
+                        }
+                        thread.fields["<thread>"] = SLField(Type.UNKNOWN, SLForeignObject(t))
+                        t.start()
+                    }
+                    VM.threads[thread] = t to threadVm
                     return SLNil
                 } else {
                     vm.runtimeError(VMExceptions.INVALID_OPERATION,"Thread already started!")
                     return SLNil
                 }
+            }
+        })
+
+        natives.defineNative(object : SLNativeFunction(
+            "sunlite::stdlib::thread::Thread#stop",
+            Type.NIL) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                val thread: SLClassInstance = (receiver as SLClassInstanceObj).value
+                if(thread.fields.containsKey("<vm>")){
+                    VM.threads[thread]?.let {
+                        it.second.state = VM.ThreadState.TERMINATED
+                        it.first?.stop()
+                    }
+                }
+                return SLNil
+            }
+        })
+
+        natives.defineNative(object : SLNativeFunction(
+            "sunlite::stdlib::thread::Thread#current",
+            Type.nullable(Type.ofObject("sunlite::stdlib::thread::Thread"))) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                return vm.globals["<thread>"] ?: SLNil
             }
         })
     }
