@@ -806,7 +806,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             if(sunlite.stacktrace){
                 sunlite.printDebug()
                 sunlite.printDebug(getStacktrace("Thread '$name' suspended with value: $value"))
-                Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
+                //Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
             } else {
                 sunlite.printDebug("Thread '$name' suspended with value: $value")
             }
@@ -825,7 +825,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             if(sunlite.stacktrace){
                 sunlite.printDebug()
                 sunlite.printDebug(getStacktrace("Thread '$name' resumed with values: $yieldValue, $value"))
-                Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
+                //Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
             } else {
                 sunlite.printDebug("Thread '$name' resumed with values: $yieldValue, $value")
             }
@@ -989,9 +989,9 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
     private fun initField(fr: CallFrame, name: String) {
         val value = fr.peek(0)
-        val clazz = (fr.peek(1) as SLClassObj).value
-        if(clazz.fieldDefaults[name]!!.value is SLUninitialized){
-            clazz.fieldDefaults[name]!!.value = value
+        val clazz = (fr.peek(1) as SLClassInstanceObj).value
+        if(clazz.fields[name]!!.value is SLUninitialized){
+            clazz.fields[name]!!.value = value
         } else {
             runtimeError(INVALID_OPERATION,"Field '$name' already initialized.")
             return
@@ -1685,6 +1685,14 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         if (index < 0) {
             throw UnhandledException(e)
         }
+        if(sunlite.debug){
+            sunlite.printDebug("Exception with depth $index thrown at ${frameStack.getOrNull(index)}!")
+            val message = e.value.fields["message"]?.value.toString()
+            sunlite.printDebug("Exception message: $message")
+            if(sunlite.stacktrace){
+                sunlite.printDebug(getStacktrace("Stacktrace:"))
+            }
+        }
         val fr = frameStack[index]
         var closest = Integer.MAX_VALUE
         var exceptionHandler: Map.Entry<IntRange, IntRange>? = null
@@ -1707,10 +1715,18 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             if (fr != frameStack.peek()) {
                 throw VMError("Frames were unwinded incorrectly! $fr != ${frameStack.peek()}")
             }
-            fr.stack.clear()
-            fr.locals[0] = e
+            //fr.stack.clear()
+            fr.stack.push(e)
             fr.pc = exceptionHandler.value.start
             if (currentException != null) currentException = null
+            if(sunlite.debug) {
+                sunlite.printDebug("Exception with depth $index caught at ${frameStack.getOrNull(index)}. Resuming execution at PC: ${fr.pc}")
+                val message = e.value.fields["message"]?.value.toString()
+                sunlite.printDebug("Exception message: $message")
+                if(sunlite.stacktrace){
+                    sunlite.printDebug(getStacktrace("Stacktrace:"))
+                }
+            }
         } else {
             if (currentException == null) {
                 exceptionStacktrace.clear()
@@ -1726,7 +1742,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         val trace = (e.value.fields["stacktrace"]?.value?.value as SLArray?)?.internal()
         val cause = e.value.fields["cause"]?.value
         val sb = StringBuilder()
-        sb.append("Exception in thread '${name}': ")/*.append(e.value.clazz.name).append(": ")*/.append(message).append("\n")
+        sb.append("Thread '${name}': ")/*.append(e.value.clazz.name).append(": ")*/.append(message).append("\n")
         trace?.forEach {
             sb
                 .append("\tat ")
@@ -1746,7 +1762,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     fun getStacktrace(s: String): String {
         val fr = frameStack.lastOrNull()
         val sb = StringBuilder()
-        sb.append("Exception in thread '${name}': ").append(s).append("\n")
+        sb.append("Thread '${name}': ").append(s).append("\n")
         for (frame in frameStack) {
             try {
                 sb.append("\tat ")

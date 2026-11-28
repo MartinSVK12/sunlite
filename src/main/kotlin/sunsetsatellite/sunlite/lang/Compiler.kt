@@ -12,7 +12,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
 
     class Upvalue(val index: Int, val isLocal: Boolean)
 
-    class ClassInfo(val name: Token, val enclosing: ClassInfo? = null) {
+    class ClassInfo(val name: Token, val clazz: Stmt.Class?, var intf: Stmt.Interface?, val enclosing: ClassInfo? = null) {
         var hasSuperclass: Boolean = false
     }
 
@@ -86,6 +86,23 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
         }
 
         try {
+            if(type == FunctionType.INITIALIZER){
+                if(currentClass != null && currentClass!!.clazz != null){
+                    val clazz = currentClass!!.clazz!!
+                    for (vars in clazz.fieldDefaults) {
+                        vars.initializer?.let {
+                            if (vars.modifier != FieldModifier.STATIC && vars.modifier != FieldModifier.STATIC_CONST) {
+                                emitByte(Opcodes.GET_LOCAL, statements.lastOrNull())
+                                emitShort(0, statements.lastOrNull())
+                                val name = addIdentifier(vars.name.lexeme, clazz)
+                                compile(it)
+                                emitByte(Opcodes.INIT_FIELD, clazz)
+                                emitShort(name, clazz)
+                            }
+                        }
+                    }
+                }
+            }
             for (statement in statements) {
                 compile(statement)
             }
@@ -985,6 +1002,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
 
     private fun makeFunction(stmt: Stmt.Function) {
         val compiler = Compiler(sunlite, vm, this)
+        compiler.currentClass = currentClass
         compiler.beginScope(stmt)
         for (param in stmt.params) {
             val constantIndex = compiler.makeVariable(param.token, stmt)
@@ -1145,7 +1163,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
 
         defineVariable(nameConstant, stmt)
 
-        val classInfo = ClassInfo(className, currentClass)
+        val classInfo = ClassInfo(className, stmt, null, currentClass)
         currentClass = classInfo
 
         checkClassMethodInheritance(stmt.name.lexeme, stmt.name)
@@ -1201,16 +1219,18 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
             emitShort(methodName, stmt)
         }
 
+        // only static fields should be initialized here
+        // normal field initialization should be inserted into the top of every constructor
         for (vars in stmt.fieldDefaults) {
             vars.initializer?.let {
-                val name = addIdentifier(vars.name.lexeme, stmt)
-                compile(it)
                 if (vars.modifier == FieldModifier.STATIC || vars.modifier == FieldModifier.STATIC_CONST) {
+                    val name = addIdentifier(vars.name.lexeme, stmt)
+                    compile(it)
                     emitByte(Opcodes.INIT_STATIC_FIELD, stmt)
-                } else {
+                    emitShort(name, stmt)
+                }/* else {
                     emitByte(Opcodes.INIT_FIELD, stmt)
-                }
-                emitShort(name, stmt)
+                }*/
             }
         }
 
@@ -1255,7 +1275,7 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
 
         defineVariable(nameConstant, stmt)
 
-        val classInfo = ClassInfo(className, currentClass)
+        val classInfo = ClassInfo(className, null, stmt, currentClass)
         currentClass = classInfo
 
         /*if(stmt.superclass != null){
@@ -1320,8 +1340,8 @@ class Compiler(val sunlite: Sunlite, val vm: VM?, val enclosing: Compiler?) : Ex
         val jmp = emitJump(Opcodes.JUMP, stmt)
         val catchBegin = chunk.code.size
         beginScope(stmt)
-        makeVariable(stmt.catchVariable.token, stmt)
-        defineVariable(0, stmt)
+        val idx = makeVariable(stmt.catchVariable.token, stmt)
+        defineVariable(idx, stmt, true)
         stmt.catchBody.statements.forEach { compile(it) }
         endScope(stmt)
         val catchEnd = chunk.code.size
