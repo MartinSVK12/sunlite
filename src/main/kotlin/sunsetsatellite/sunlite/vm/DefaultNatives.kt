@@ -189,34 +189,39 @@ object DefaultNatives : Natives {
         natives.defineNative(object : SLNativeFunction(
             "sunlite::sdk::compiler::Compiler#compileFile",
             Type.Union(Type.ofArray(Type.STRING), Type.BOOLEAN),
-            arrayOf(Type.STRING, Type.STRING, Type.ofArray(Type.STRING))) {
+            arrayOf(Type.STRING, Type.ofArray(Type.STRING))) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
-                vm.isType<String>(args[0])?.let { src -> vm.isType<String>(args[1])?.let { dest ->
-                    if(vm.typeChecker.checkType(Type.ofArray(Type.STRING), Type.fromValue(args[2].value), true)){
-                        val paths = (args[2].value as SLArray).internal().map { vm.isType<String>(it)!! }
-                        val sunlite = Sunlite(vm.sunlite)
-                        sunlite.reset()
-                        sunlite.path.addAll(paths)
-                        sunlite.compileOnly = true
-                        sunlite.compileDest = dest
-                        val errs = mutableListOf<String>()
-                        sunlite.compilerDataReceivers.add(object : CompilerDataReceiver {
-                            override fun error(error: CompilerError) {
-                                errs.add("[${error.token.file}, line ${error.token.line}${", ${error.token.pos}"}] Error: ${error.message}")
-                            }
-                        })
-                        try {
-                            vm.sunlite.readFunction.apply(src)?.let {
-                                sunlite.runString(it, src)
-                                return if(sunlite.hadError) SLArrayObj.of(vm, Type.STRING, *errs.toTypedArray()) else SLBool.TRUE
-                            }
-                        } catch (e: Exception) {
-                            return SLArrayObj.of(vm, Type.STRING, e.message ?: "Compilation failed.")
-                        }
+                val src = args[0].value as String
+                val paths = (args[1].value as SLArray).internal().map { vm.isType<String>(it)!! }
+                val sunlite = Sunlite(vm.sunlite)
+                sunlite.reset()
+                sunlite.path.addAll(paths)
+                sunlite.dontRun = true
+                val errs = mutableListOf<String>()
+                sunlite.compilerDataReceivers.add(object : CompilerDataReceiver {
+                    override fun error(error: CompilerError) {
+                        errs.add("[${error.token.file}, line ${error.token.line}${", ${error.token.pos}"}] Error: ${error.message}")
                     }
-                    return SLBool.FALSE
-                } }
-                return SLBool.FALSE
+                })
+                val bytes = mutableListOf<Byte>()
+                try {
+                    vm.sunlite.readFunction.apply(src)?.let {
+                        sunlite.runString( it, src)
+                        ?.frameStack?.peek()?.closure?.function
+                        ?.write(DataOutputStream(object : OutputStream() {
+                            override fun write(b: Int) {
+                                bytes.add(b.toByte())
+                            }
+                        })) ?: return SLArrayObj.of(vm, Type.STRING, *errs.toTypedArray())
+                        return SLArrayObj.of(vm, Type.BYTE, *bytes.toTypedArray())
+                    }
+                    return SLArrayObj.of(vm, Type.STRING, "Failed to open file '$src'.")
+                } catch (e: Exception) {
+                    if(vm.sunlite.stacktrace){
+                        e.printStackTrace()
+                    }
+                    return SLArrayObj.of(vm, Type.STRING, e.message ?: "Compilation failed.")
+                }
             }
         })
 
@@ -268,52 +273,6 @@ object DefaultNatives : Natives {
                 val value = args[0]
                 vm.sunlite.printInfo(if (value is SLString) value.value else value.toString())
                 return SLNil
-            }
-        })
-
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::file::File#open", Type.ofObject("sunlite::stdlib::file::File")) {
-            override fun call(
-                vm: VM,
-                args: Array<AnySLValue>,
-                typeArgs: Array<SLType>,
-                receiver: AnySLValue?
-            ): AnySLValue {
-                val slFile = receiver!!.value as SLClassInstance
-                vm.typeChecker.checkType(Type.ofObject("sunlite::stdlib::file::File"), Type.fromValue(slFile), true)
-                val filename = (slFile.fields["filename"]?.value as SLString).value
-                val file = File(filename)
-                try {
-                    file.createNewFile()
-                    slFile.fields["<foreign>fileHandle"] = SLField(Type.UNKNOWN, SLForeignObject(file))
-                    return receiver
-                } catch (e: IOException) {
-                    vm.runtimeError(VMExceptions.IO_ERROR, e.message ?: "null")
-                    return SLNil
-                }
-            }
-        })
-
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::file::File#readBytes", Type.ofArray(Type.BYTE)) {
-            override fun call(
-                vm: VM,
-                args: Array<AnySLValue>,
-                typeArgs: Array<SLType>,
-                receiver: AnySLValue?
-            ): AnySLValue {
-                val file = ((receiver!! as SLClassInstanceObj).value.fields["<foreign>fileHandle"]?.value as SLForeignObject).value as File
-                file.readBytes().let { return SLArrayObj(SLArray(it.size, vm, Type.BYTE).overwrite(it.map { SLByte(it) }.toTypedArray())) }
-            }
-        })
-
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::file::File#readText", Type.STRING) {
-            override fun call(
-                vm: VM,
-                args: Array<AnySLValue>,
-                typeArgs: Array<SLType>,
-                receiver: AnySLValue?
-            ): AnySLValue {
-                val file = ((receiver!! as SLClassInstanceObj).value.fields["<foreign>fileHandle"]?.value as SLForeignObject).value as File
-                return SLString(file.readText())
             }
         })
     }
