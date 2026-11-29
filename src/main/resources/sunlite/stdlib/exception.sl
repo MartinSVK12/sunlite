@@ -14,4 +14,6 @@ class Exception {
         cause = causedBy;
     }
 
+    native func getStacktrace(): String
+
 }

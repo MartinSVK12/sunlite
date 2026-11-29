@@ -655,6 +655,17 @@ object DefaultNatives : Natives {
             }
         })
 
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::exception::Exception#getStacktrace", Type.STRING) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                return SLString(vm.getStacktrace(receiver as SLClassInstanceObj))
+            }
+        })
+
         natives.defineNative(object : SLNativeFunction(
             "sunlite::stdlib::enum::Enum#entries",
             Type.ofArray(Type.ofObject("sunlite::stdlib::enum::Enum"))) {
