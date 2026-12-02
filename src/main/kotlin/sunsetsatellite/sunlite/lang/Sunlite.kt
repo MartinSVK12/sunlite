@@ -22,6 +22,7 @@ class Sunlite(val args: Array<String>) {
 		isDirFunction = other.isDirFunction
 		pathExistsFunction = other.pathExistsFunction
 		natives = other.natives
+		collector = other.collector
 	}
 
 	var hadError: Boolean = false
@@ -394,7 +395,7 @@ class Sunlite(val args: Array<String>) {
             vm = VM(this, if (args.size == 4) args[3].split(";").toTypedArray() else arrayOf())
             uninitialized = false
 
-            collector = TypeCollector(this, vm)
+            if(collector == null) collector = TypeCollector(this, vm)
 
             var parser = Parser(tokens, this, true)
             var statements: MutableList<Stmt> = parser.start(path).toMutableList()

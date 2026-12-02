@@ -4,16 +4,33 @@ import sunsetsatellite.sunlite.lang.CompilerDataReceiver
 import sunsetsatellite.sunlite.lang.CompilerError
 import sunsetsatellite.sunlite.lang.Sunlite
 import sunsetsatellite.sunlite.lang.Type
+import sunsetsatellite.sunlite.lang.Type.Companion.ARRAY
+import sunsetsatellite.sunlite.lang.Type.Companion.BOOLEAN
+import sunsetsatellite.sunlite.lang.Type.Companion.BYTE
+import sunsetsatellite.sunlite.lang.Type.Companion.CLASS
+import sunsetsatellite.sunlite.lang.Type.Companion.DOUBLE
+import sunsetsatellite.sunlite.lang.Type.Companion.FUNCTION
+import sunsetsatellite.sunlite.lang.Type.Companion.INT
+import sunsetsatellite.sunlite.lang.Type.Companion.NIL
+import sunsetsatellite.sunlite.lang.Type.Companion.NULLABLE_ANY
+import sunsetsatellite.sunlite.lang.Type.Companion.OBJECT
+import sunsetsatellite.sunlite.lang.Type.Companion.STRING
+import sunsetsatellite.sunlite.lang.Type.Companion.TUPLE
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import kotlin.concurrent.thread
+import kotlin.io.path.Path
 import kotlin.math.*
 import kotlin.random.Random
 import kotlin.system.exitProcess
 
+@Suppress("unused")
 object DefaultNatives : Natives {
 
     data object DefaultNativesContainer : NativesContainer {
@@ -46,6 +63,31 @@ object DefaultNatives : Natives {
         registerThread(consumer)
     }
 
+    fun stdlib(s: String) = "sunlite::stdlib::$s"
+
+    fun NativesContainer.makeNative(name: String, returnType: Type, arity: Array<Type> = arrayOf(), typeArity: Int = 0, varargs: Boolean = false,
+                                    call: (vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?) -> AnySLValue) {
+        return this.defineNative(object : SLNativeFunction(name, returnType, arity, typeArity, varargs) {
+            override fun call(
+                vm: VM,
+                args: Array<AnySLValue>,
+                typeArgs: Array<SLType>,
+                receiver: AnySLValue?
+            ): AnySLValue {
+                return call(vm, args, typeArgs, receiver)
+            }
+        })
+    }
+
+    inline fun <reified T : Throwable> protectedFrom(vm: VM, err: VMExceptions, whenCaught: ()->Unit = {}, f: ()->Unit) {
+        try {
+            f()
+        } catch (e: T) {
+            vm.runtimeError(err, e.message)
+            whenCaught()
+        }
+    }
+
     fun registerThread(natives: NativesContainer) {
         natives.defineNative(object : SLNativeFunction(
             "sunlite::stdlib::thread::Thread#getState",
@@ -69,7 +111,7 @@ object DefaultNatives : Natives {
 
         natives.defineNative(object : SLNativeFunction(
             "sunlite::stdlib::thread::Thread#getName",
-            Type.nullable(Type.STRING)) {
+            Type.nullable(STRING)) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -88,8 +130,8 @@ object DefaultNatives : Natives {
 
         natives.defineNative(object : SLNativeFunction(
             "sunlite::stdlib::thread::Thread#start",
-            Type.NIL,
-            arrayOf(Type.STRING, Type.FUNCTION, Type.ofArray(Type.STRING))) {
+            NIL,
+            arrayOf(STRING, FUNCTION, Type.ofArray(STRING))) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -153,7 +195,9 @@ object DefaultNatives : Natives {
 
         natives.defineNative(object : SLNativeFunction(
             "sunlite::stdlib::thread::Thread#stop",
-            Type.NIL) {
+            NIL
+        ) {
+            @Suppress("DEPRECATION")
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -188,8 +232,8 @@ object DefaultNatives : Natives {
     fun registerSDK(natives: NativesContainer) {
         natives.defineNative(object : SLNativeFunction(
             "sunlite::sdk::compiler::Compiler#compileFile",
-            Type.Union(Type.ofArray(Type.STRING), Type.BOOLEAN),
-            arrayOf(Type.STRING, Type.ofArray(Type.STRING))) {
+            Type.Union(Type.ofArray(STRING), BOOLEAN),
+            arrayOf(STRING, Type.ofArray(STRING))) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val src = args[0].value as String
                 val paths = (args[1].value as SLArray).internal().map { vm.isType<String>(it)!! }
@@ -197,6 +241,8 @@ object DefaultNatives : Natives {
                 sunlite.reset()
                 sunlite.path.addAll(paths)
                 sunlite.dontRun = true
+                sunlite.logToStdout = true
+                sunlite.debug = true
                 val errs = mutableListOf<String>()
                 sunlite.compilerDataReceivers.add(object : CompilerDataReceiver {
                     override fun error(error: CompilerError) {
@@ -212,23 +258,23 @@ object DefaultNatives : Natives {
                             override fun write(b: Int) {
                                 bytes.add(b.toByte())
                             }
-                        })) ?: return SLArrayObj.of(vm, Type.STRING, *errs.toTypedArray())
-                        return SLArrayObj.of(vm, Type.BYTE, *bytes.toTypedArray())
+                        })) ?: return SLArrayObj.of(vm, STRING, *errs.toTypedArray())
+                        return SLArrayObj.of(vm, BYTE, *bytes.toTypedArray())
                     }
-                    return SLArrayObj.of(vm, Type.STRING, "Failed to open file '$src'.")
+                    return SLArrayObj.of(vm, STRING, "Failed to open file '$src'.")
                 } catch (e: Exception) {
                     if(vm.sunlite.stacktrace){
                         e.printStackTrace()
                     }
-                    return SLArrayObj.of(vm, Type.STRING, e.message ?: "Compilation failed.")
+                    return SLArrayObj.of(vm, STRING, e.message ?: "Compilation failed.")
                 }
             }
         })
 
         natives.defineNative(object : SLNativeFunction(
             "sunlite::sdk::compiler::Compiler#compile",
-            Type.Union(Type.ofArray(Type.STRING), Type.ofArray(Type.BYTE)),
-            arrayOf(Type.STRING, Type.ofArray(Type.STRING))) {
+            Type.Union(Type.ofArray(STRING), Type.ofArray(BYTE)),
+            arrayOf(STRING, Type.ofArray(STRING))) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -255,32 +301,198 @@ object DefaultNatives : Natives {
                             override fun write(b: Int) {
                                 bytes.add(b.toByte())
                             }
-                        })) ?: return SLArrayObj.of(vm, Type.STRING, *errs.toTypedArray())
-                    return SLArrayObj.of(vm, Type.BYTE, *bytes.toTypedArray())
+                        })) ?: return SLArrayObj.of(vm, STRING, *errs.toTypedArray())
+                    return SLArrayObj.of(vm, BYTE, *bytes.toTypedArray())
                 } catch (e: Exception) {
                     if(vm.sunlite.stacktrace){
                         e.printStackTrace()
                     }
-                    return SLArrayObj.of(vm, Type.STRING, e.message ?: "Compilation failed.")
+                    return SLArrayObj.of(vm, STRING, e.message ?: "Compilation failed.")
                 }
             }
         })
     }
 
     fun registerIO(natives: NativesContainer) {
-        natives.defineNative(object : SLNativeFunction("print", Type.NIL, arrayOf(Type.NULLABLE_ANY)) {
+        natives.defineNative(object : SLNativeFunction("print", NIL, arrayOf(NULLABLE_ANY)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val value = args[0]
                 vm.sunlite.printInfo(if (value is SLString) value.value else value.toString())
                 return SLNil
             }
         })
+
+        natives.makeNative(
+            stdlib("io::File#create"),
+            BOOLEAN
+        )
+        {
+            vm, args, typeArgs, receiver ->
+            val path = SLClassInstance.getFieldValue<String>(receiver, "path")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+                return@makeNative SLBool.of(File(path).createNewFile())
+            }
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::File#createDir"),
+            BOOLEAN, arrayOf(BOOLEAN))
+        {
+            vm, args, typeArgs, receiver ->
+            val path = SLClassInstance.getFieldValue<String>(receiver, "path")
+
+            return@makeNative if(args[0].value as Boolean)
+                SLBool.of(File(path).mkdirs())
+            else
+                SLBool.of(File(path).mkdir())
+        }
+
+        natives.makeNative(
+            stdlib("io::File#parent"),
+            Type.nullable(STRING)
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val path = SLClassInstance.getFieldValue<String>(receiver, "path")
+
+            return@makeNative SLString(File(path).parent ?: return@makeNative SLNil)
+        }
+
+        natives.makeNative(
+            stdlib("io::File#exists"),
+            BOOLEAN
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val path = SLClassInstance.getFieldValue<String>(receiver, "path")
+
+            return@makeNative SLBool.of(File(path).exists())
+        }
+
+        natives.makeNative(
+            stdlib("io::File#isDir"),
+            BOOLEAN
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val path = SLClassInstance.getFieldValue<String>(receiver, "path")
+
+            return@makeNative SLBool.of(File(path).isDirectory)
+        }
+
+        natives.makeNative(
+            stdlib("io::File#isFile"),
+            BOOLEAN
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val path = SLClassInstance.getFieldValue<String>(receiver, "path")
+
+            return@makeNative SLBool.of(File(path).isFile)
+        }
+
+        natives.makeNative(
+            stdlib("io::File#list"),
+            Type.ofArray(STRING))
+        {
+            vm, args, typeArgs, receiver ->
+            val path = SLClassInstance.getFieldValue<String>(receiver, "path")
+            val paths = vm.sunlite.dirListFunction.apply(Path(path))
+                .map { it.toString() }
+                .toTypedArray()
+            return@makeNative SLArrayObj.of(vm, STRING, *paths)
+        }
+
+        natives.makeNative(
+            stdlib("io::FileInputStream#open"),
+            NIL, arrayOf(Type.ofObject(stdlib("io::File"))))
+        {
+                vm, args, typeArgs, receiver ->
+            val stream = receiver!!.value as SLClassInstance
+            val path = SLClassInstance.getFieldValue<String>(args[0], "path")
+
+            protectedFrom<FileNotFoundException>(vm, VMExceptions.IO_ERROR) {
+                stream.fields["<stream>"] = SLField(Type.UNKNOWN, SLForeignObject(FileInputStream(path)))
+            }
+
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileInputStream#close"),
+            NIL
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val javaStream = SLClassInstance.getFieldValue<FileInputStream>(receiver, "<stream>")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+                javaStream.close()
+                (receiver!!.value as SLClassInstance).fields["closed"]!!.value = SLBool.TRUE
+            }
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileInputStream#read0"),
+            Type.nullable(BYTE))
+        {
+                vm, args, typeArgs, receiver ->
+            val javaStream = SLClassInstance.getFieldValue<FileInputStream>(receiver, "<stream>")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+                val byte = javaStream.read()
+                if(byte == -1) return@makeNative SLNil
+                return@makeNative SLByte(byte.toByte())
+            }
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileOutputStream#open"),
+            NIL, arrayOf(Type.ofObject(stdlib("io::File"))))
+        {
+                vm, args, typeArgs, receiver ->
+            val stream = receiver!!.value as SLClassInstance
+            val path = SLClassInstance.getFieldValue<String>(args[0], "path")
+
+            protectedFrom<FileNotFoundException>(vm, VMExceptions.IO_ERROR) {
+                stream.fields["<stream>"] = SLField(Type.UNKNOWN, SLForeignObject(FileOutputStream(path)))
+            }
+
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileOutputStream#close"),
+            NIL
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val javaStream = SLClassInstance.getFieldValue<FileOutputStream>(receiver, "<stream>")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+                javaStream.close()
+                (receiver!!.value as SLClassInstance).fields["closed"]!!.value = SLBool.TRUE
+            }
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileOutputStream#write0"),
+            NIL, arrayOf(BYTE))
+        {
+                vm, args, typeArgs, receiver ->
+            val javaStream = SLClassInstance.getFieldValue<FileOutputStream>(receiver, "<stream>")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+                javaStream.write((args[0].value as Byte).toInt())
+            }
+            return@makeNative SLNil
+        }
     }
 
     fun registerCore(natives: NativesContainer) {
         natives.defineNative(object : SLNativeFunction(
             "setClassLoader",
-            Type.NIL,
+            NIL,
             arrayOf(Type.ofObject("sunlite::stdlib::loader::ClassLoader"))) {
             override fun call(
                 vm: VM,
@@ -306,7 +518,7 @@ object DefaultNatives : Natives {
 
         natives.defineNative(object : SLNativeFunction(
             "getClassLoader",
-            Type.Union(listOf(Type.ofObject("sunlite::stdlib::loader::ClassLoader"), Type.NIL))) {
+            Type.Union(listOf(Type.ofObject("sunlite::stdlib::loader::ClassLoader"), NIL))) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -317,87 +529,58 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("yield", Type.NULLABLE_ANY, arrayOf(Type.NULLABLE_ANY)) {
+        natives.defineNative(object : SLNativeFunction("yield", NULLABLE_ANY, arrayOf(NULLABLE_ANY)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 vm.yield(args[0])
                 return SLNil
             }
         })
 
-        /*natives.defineNative(object : SLNativeFunction("BaseModuleLoader#loadNative", Type.ofFunction("", Type.NIL, listOf()), 2) {
-            override fun call(
-                vm: VM,
-                args: Array<AnySLValue>,
-                typeArgs: Array<SLType>,
-                receiver: AnySLValue?
-            ): AnySLValue {
-                val name = (args[0] as SLString).value
-                val path = (args[1] as SLString).value
-                TODO()
-                //vm.loadModuleNative(name, path)
-            }
-        })
-
-        natives.defineNative(object : SLNativeFunction("BaseModuleLoader#getNative", Type.Union(listOf(Type.ofObject("Module"), Type.NIL)), 3) {
-            override fun call(
-                vm: VM,
-                args: Array<AnySLValue>,
-                typeArgs: Array<SLType>,
-                receiver: AnySLValue?
-            ): AnySLValue {
-                val name = (args[0] as SLString).value
-                val path = (args[1] as SLString).value
-                val module = (args[2] as SLClassInstanceObj).value
-                //todo:
-                return SLNil//vm.loadModuleNative(name, path)
-            }
-        })*/
-
-        natives.defineNative(object : SLNativeFunction("clock", Type.DOUBLE) {
+        natives.defineNative(object : SLNativeFunction("clock", DOUBLE) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 return SLDouble(System.currentTimeMillis().toDouble() / 1000)
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("str", Type.STRING, arrayOf(Type.NULLABLE_ANY)) {
+        natives.defineNative(object : SLNativeFunction("str", STRING, arrayOf(NULLABLE_ANY)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 return SLString(args[0].toString())
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("hash", Type.INT, arrayOf(Type.NULLABLE_ANY)) {
+        natives.defineNative(object : SLNativeFunction("hash", INT, arrayOf(NULLABLE_ANY)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 return SLInt(args[0].hashCode())
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("parseDouble", Type.DOUBLE, arrayOf(Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("parseDouble", DOUBLE, arrayOf(STRING)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 return SLDouble(s.toDouble())
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("parseInt", Type.INT, arrayOf(Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("parseInt", INT, arrayOf(STRING)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 return SLInt(s.toInt())
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("ord", Type.SHORT, arrayOf(Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("ord", Type.SHORT, arrayOf(STRING)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 return SLShort((args[0] as SLString).value.codePointAt(0).toShort())
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("chr", Type.STRING, arrayOf(Type.INT)) {
+        natives.defineNative(object : SLNativeFunction("chr", STRING, arrayOf(INT)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 return SLString((args[0] as SLNumber).value.toInt().toChar().toString())
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("rand", Type.INT, arrayOf(Type.INT)) {
+        natives.defineNative(object : SLNativeFunction("rand", INT, arrayOf(INT)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLInt(Random.nextInt(number.toInt()))
@@ -405,7 +588,7 @@ object DefaultNatives : Natives {
         })
 
 
-        natives.defineNative(object : SLNativeFunction("emptyArray", Type.ofArray(Type.NULLABLE_ANY), arrayOf(Type.INT), 1) {
+        natives.defineNative(object : SLNativeFunction("emptyArray", Type.ofArray(NULLABLE_ANY), arrayOf(INT), 1) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -416,7 +599,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("emptyTable", Type.ofTable(Type.NULLABLE_ANY, Type.NULLABLE_ANY), arrayOf(), 2) {
+        natives.defineNative(object : SLNativeFunction("emptyTable", Type.ofTable(NULLABLE_ANY, NULLABLE_ANY), arrayOf(), 2) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -427,7 +610,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("arrayOf", Type.ofArray(Type.NULLABLE_ANY), arrayOf(), 1, true) {
+        natives.defineNative(object : SLNativeFunction("arrayOf", Type.ofArray(NULLABLE_ANY), arrayOf(), 1, true) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -438,7 +621,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("tupleOf", Type.TUPLE, arrayOf(), 0, true) {
+        natives.defineNative(object : SLNativeFunction("tupleOf", TUPLE, arrayOf(), 0, true) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -467,7 +650,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("resize", Type.NIL, arrayOf(Type.ARRAY, Type.INT)) {
+        natives.defineNative(object : SLNativeFunction("resize", NIL, arrayOf(ARRAY, INT)) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -481,7 +664,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sizeOf", Type.INT, arrayOf(Type.Union(Type.ARRAY, Type.TABLE, Type.TUPLE))) {
+        natives.defineNative(object : SLNativeFunction("sizeOf", INT, arrayOf(Type.Union(ARRAY, Type.TABLE, TUPLE))) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -500,7 +683,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("typeOf", Type.STRING, arrayOf(Type.NULLABLE_ANY)) {
+        natives.defineNative(object : SLNativeFunction("typeOf", STRING, arrayOf(NULLABLE_ANY)) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -512,19 +695,19 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("launchArgs", Type.ofArray(Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("launchArgs", Type.ofArray(STRING)) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
                 typeArgs: Array<SLType>,
                 receiver: AnySLValue?
             ): AnySLValue {
-                return SLArrayObj(SLArray(vm.launchArgs.size, vm, Type.STRING).overwrite(vm.launchArgs.map { SLString(it) }
+                return SLArrayObj(SLArray(vm.launchArgs.size, vm, STRING).overwrite(vm.launchArgs.map { SLString(it) }
                     .toTypedArray()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("cls", Type.CLASS, arrayOf(Type.OBJECT)) {
+        natives.defineNative(object : SLNativeFunction("cls", CLASS, arrayOf(OBJECT)) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -536,7 +719,9 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("loadClass", Type.Union(listOf(Type.NIL,Type.CLASS)), arrayOf(Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("loadClass", Type.Union(listOf(NIL, CLASS)), arrayOf(
+            STRING
+        )) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -552,8 +737,8 @@ object DefaultNatives : Natives {
 
         natives.defineNative(object : SLNativeFunction(
             "loadFile",
-            Type.nullable(Type.ofFunction("", Type.NIL, listOf())),
-            arrayOf(Type.STRING)) {
+            Type.nullable(Type.ofFunction("", NIL, listOf())),
+            arrayOf(STRING)) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -579,8 +764,8 @@ object DefaultNatives : Natives {
 
         natives.defineNative(object : SLNativeFunction(
             "load",
-            Type.nullable(Type.ofFunction("", Type.NIL, listOf())),
-            arrayOf(Type.ofArray(Type.BYTE))) {
+            Type.nullable(Type.ofFunction("", NIL, listOf())),
+            arrayOf(Type.ofArray(BYTE))) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -602,48 +787,8 @@ object DefaultNatives : Natives {
             }
         })
 
-        //todo: think about if this is the best idea
-        /*natives.defineNative(object : SLNativeFunction("load", Type.Union(listOf(Type.NIL, Type.ofFunction("", Type.NIL, listOf()))), 1) {
-            override fun call(
-                vm: VM,
-                args: Array<AnySLValue>,
-                typeArgs: Array<SLType>,
-                receiver: AnySLValue?
-            ): AnySLValue {
-                vm.isType<String>(args[0])?.let {
-                    return SLClosureObj(SLClosure(vm.sunlite.compile(it) ?: return SLNil))
-                }
-                return SLNil
-            }
-        })
-
-        natives.defineNative(object : SLNativeFunction("loadFile", Type.Union(listOf(Type.NIL, Type.ofFunction("", Type.NIL, listOf()))), 1) {
-            override fun call(
-                vm: VM,
-                args: Array<AnySLValue>,
-                typeArgs: Array<SLType>,
-                receiver: AnySLValue?
-            ): AnySLValue {
-                vm.isType<String>(args[0])?.let {
-                    return SLClosureObj(SLClosure(vm.sunlite.compile(vm.sunlite.readFunction.apply(it) ?: return SLNil, it) ?: return SLNil))
-                }
-                return SLNil
-            }
-        })*/
-
-        /*natives.defineNative(object : SLNativeFunction("load", Type.ofFunction("", Type.NIL, listOf()), 1) {
-            override fun call(
-                vm: VM,
-                args: Array<AnySLValue>,
-                typeArgs: Array<SLType>,
-                receiver: AnySLValue?
-            ): AnySLValue {
-                val code = args[0] as SLString
-                return vm.loadString(code.value) ?: SLNil
-            }
-        })*/
-
-        natives.defineNative(object : SLNativeFunction("getStacktrace", Type.ofArray(Type.STRING), arrayOf(Type.BOOLEAN)) {
+        natives.defineNative(object : SLNativeFunction("getStacktrace", Type.ofArray(STRING), arrayOf(BOOLEAN)) {
+            @Suppress("UNCHECKED_CAST")
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -651,11 +796,11 @@ object DefaultNatives : Natives {
                 receiver: AnySLValue?
             ): AnySLValue {
                 val trace = vm.getCurrentStacktrace((args[0] as SLBool).value)
-                return SLArrayObj(SLArray(trace.size, vm, Type.STRING).overwrite(trace as Array<AnySLValue>))
+                return SLArrayObj(SLArray(trace.size, vm, STRING).overwrite(trace as Array<AnySLValue>))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::exception::Exception#getStacktrace", Type.STRING) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::exception::Exception#getStacktrace", STRING) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -697,7 +842,7 @@ object DefaultNatives : Natives {
         })
         natives.defineNative(object : SLNativeFunction("sunlite::stdlib::enum::Enum#fromName",
             Type.ofObject("sunlite::stdlib::enum::Enum"),
-            arrayOf(Type.STRING)) {
+            arrayOf(STRING)) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -732,8 +877,8 @@ object DefaultNatives : Natives {
     fun registerString(natives: NativesContainer) {
         natives.defineNative(object : SLNativeFunction(
             "sunlite::stdlib::string::Strings#find",
-            Type.Union(listOf(Type.STRING, Type.NIL)),
-            arrayOf(Type.STRING, Type.STRING)) {
+            Type.Union(listOf(STRING, NIL)),
+            arrayOf(STRING, STRING)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 vm.isType<String>(args[0])?.let { s -> vm.isType<String>(args[1])?.let { pattern ->
                     pattern.toRegex().find(s)?.let { return SLString(it.value) }
@@ -743,21 +888,23 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#len", Type.INT, arrayOf(Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#len", INT, arrayOf(STRING)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 return SLInt(s.length)
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#reverse", Type.STRING, arrayOf(Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#reverse",
+            STRING, arrayOf(STRING)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 return SLString(s.reversed())
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#sub", Type.STRING, arrayOf(Type.STRING, Type.INT, Type.INT)) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#sub",
+            STRING, arrayOf(STRING, INT, INT)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 val from = (args[1] as SLNumber).value.toInt()
@@ -771,7 +918,8 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#repeat", Type.STRING, arrayOf(Type.STRING, Type.INT, Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#repeat",
+            STRING, arrayOf(STRING, INT, STRING)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 val n = (args[1] as SLNumber).value.toInt()
@@ -780,7 +928,8 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#format", Type.STRING, arrayOf(Type.STRING, Type.ARRAY)) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#format",
+            STRING, arrayOf(STRING, ARRAY)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 val fmt = (args[1] as SLArrayObj).value.internal()
@@ -788,7 +937,8 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#replace", Type.STRING, arrayOf(Type.STRING, Type.STRING, Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#replace",
+            STRING, arrayOf(STRING, STRING, STRING)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 val replace = (args[0] as SLString).value
@@ -797,14 +947,17 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#trim", Type.STRING,arrayOf(Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#trim", STRING,arrayOf(STRING)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 return SLString(s.filterNot { it.isWhitespace() })
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#contains", Type.BOOLEAN, arrayOf(Type.STRING, Type.STRING)) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#contains", BOOLEAN, arrayOf(
+            STRING,
+            STRING
+        )) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 val s2 = (args[1] as SLString).value
@@ -812,7 +965,8 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#at", Type.STRING, arrayOf(Type.STRING, Type.INT)) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::string::Strings#at",
+            STRING, arrayOf(STRING, INT)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val s = (args[0] as SLString).value
                 val index = (args[1] as SLInt).value
@@ -827,35 +981,35 @@ object DefaultNatives : Natives {
     }
 
     fun registerMath(natives: NativesContainer) {
-        natives.defineNative(object : SLNativeFunction("abs", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("abs", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(abs(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("acos", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("acos", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(acos(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("asin", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("asin", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(asin(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("atan", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("atan", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(atan(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("atan2", Type.DOUBLE, arrayOf(Type.DOUBLE, Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("atan2", DOUBLE, arrayOf(DOUBLE, DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val y = (args[0] as SLNumber).value
                 val x = (args[1] as SLNumber).value
@@ -863,49 +1017,49 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("ceil", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("ceil", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(ceil(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("cos", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("cos", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(cos(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("deg", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("deg", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(Math.toDegrees(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("rad", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("rad", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(Math.toRadians(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("exp", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("exp", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(exp(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("floor", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("floor", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(floor(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("fmod", Type.DOUBLE, arrayOf(Type.DOUBLE, Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("fmod", DOUBLE, arrayOf(DOUBLE, DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val x = (args[0] as SLNumber).value
                 val y = (args[1] as SLNumber).value
@@ -913,7 +1067,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("log", Type.DOUBLE, arrayOf(Type.DOUBLE, Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("log", DOUBLE, arrayOf(DOUBLE, DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val x = (args[0] as SLNumber).value
                 val base = (args[1] as SLNumber).value
@@ -921,7 +1075,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("max", Type.DOUBLE, arrayOf(Type.DOUBLE, Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("max", DOUBLE, arrayOf(DOUBLE, DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val x = (args[0] as SLNumber).value
                 val y = (args[1] as SLNumber).value
@@ -929,7 +1083,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("min", Type.DOUBLE, arrayOf(Type.DOUBLE, Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("min", DOUBLE, arrayOf(DOUBLE, DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val x = (args[0] as SLNumber).value
                 val y = (args[1] as SLNumber).value
@@ -937,7 +1091,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("pow", Type.DOUBLE, arrayOf(Type.DOUBLE, Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("pow", DOUBLE, arrayOf(DOUBLE, DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val x = (args[0] as SLNumber).value
                 val y = (args[1] as SLNumber).value
@@ -945,55 +1099,55 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("pi", Type.DOUBLE) {
+        natives.defineNative(object : SLNativeFunction("pi", DOUBLE) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 return SLDouble(Math.PI)
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sin", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("sin", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(sin(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sqrt", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("sqrt", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(sqrt(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("tan", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("tan", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(tan(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("exit", Type.DOUBLE, arrayOf(Type.INT)) {
+        natives.defineNative(object : SLNativeFunction("exit", DOUBLE, arrayOf(INT)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 exitProcess(number.toInt())
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("cosh", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("cosh", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(cosh(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sinh", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("sinh", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(sinh(number.toDouble()))
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("tanh", Type.DOUBLE, arrayOf(Type.DOUBLE)) {
+        natives.defineNative(object : SLNativeFunction("tanh", DOUBLE, arrayOf(DOUBLE)) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val number = (args[0] as SLNumber).value
                 return SLDouble(tanh(number.toDouble()))
@@ -1004,8 +1158,8 @@ object DefaultNatives : Natives {
     fun registerReflect(natives: NativesContainer) {
         natives.defineNative(object : SLNativeFunction(
             "sunlite::stdlib::reflect::Reflect#getMethodNames",
-            Type.ofArray(Type.STRING),
-            arrayOf(Type.Union(Type.OBJECT, Type.CLASS))) {
+            Type.ofArray(STRING),
+            arrayOf(Type.Union(OBJECT, CLASS))) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val clazz = args[0]
                 val array: Array<AnySLValue>
@@ -1017,12 +1171,12 @@ object DefaultNatives : Natives {
                     vm.throwException("Only classes and class instances can have methods.")
                     return SLNil
                 }
-                return SLArrayObj(SLArray(array.size, vm, Type.STRING).overwrite(array))
+                return SLArrayObj(SLArray(array.size, vm, STRING).overwrite(array))
             }
         })
         natives.defineNative(object : SLNativeFunction("sunlite::stdlib::reflect::Reflect#getFieldNames",
-            Type.ofArray(Type.STRING),
-            arrayOf(Type.Union(Type.OBJECT, Type.CLASS))) {
+            Type.ofArray(STRING),
+            arrayOf(Type.Union(OBJECT, CLASS))) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val clazz = args[0]
                 val array: Array<AnySLValue>
@@ -1034,12 +1188,12 @@ object DefaultNatives : Natives {
                     vm.throwException("Only classes and class instances can have fields.")
                     return SLNil
                 }
-                return SLArrayObj(SLArray(array.size, vm, Type.STRING).overwrite(array))
+                return SLArrayObj(SLArray(array.size, vm, STRING).overwrite(array))
             }
         })
         natives.defineNative(object : SLNativeFunction("sunlite::stdlib::reflect::Reflect#getAnnotations",
-            Type.ofArray(Type.STRING),
-            arrayOf(Type.FUNCTION)) {
+            Type.ofArray(STRING),
+            arrayOf(FUNCTION)) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -1047,19 +1201,19 @@ object DefaultNatives : Natives {
                 receiver: AnySLValue?
             ): AnySLValue {
                 val o = args[0]
-                vm.typeChecker.checkType(Type.FUNCTION, Type.fromValue(o.value), true)
+                vm.typeChecker.checkType(FUNCTION, Type.fromValue(o.value), true)
                 val func: SLFunction = when(o){
                     is SLClosureObj -> o.value.function
                     is SLBoundMethodObj -> o.value.method.function
                     else -> return SLNil
                 }
-                return SLArrayObj(SLArray(func.annotations.size, vm, Type.STRING).overwrite(func.annotations.map { SLString(it) }.toTypedArray()))
+                return SLArrayObj(SLArray(func.annotations.size, vm, STRING).overwrite(func.annotations.map { SLString(it) }.toTypedArray()))
             }
         })
 
         natives.defineNative(object : SLNativeFunction("sunlite::stdlib::reflect::Reflect#getMethod",
-            Type.Union(listOf(Type.FUNCTION, Type.NIL)),
-            arrayOf(Type.Union(Type.OBJECT, Type.CLASS), Type.STRING)) {
+            Type.Union(listOf(FUNCTION, NIL)),
+            arrayOf(Type.Union(OBJECT, CLASS), STRING)) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -1068,7 +1222,7 @@ object DefaultNatives : Natives {
             ): AnySLValue {
                 val clazz = args[0]
                 val arg1 = args[1]
-	            if (!vm.typeChecker.checkType(Type.STRING, Type.fromValue(arg1), true)) {
+	            if (!vm.typeChecker.checkType(STRING, Type.fromValue(arg1), true)) {
 		            return SLNil
 	            }
                 val name = arg1.value as String
@@ -1089,7 +1243,7 @@ object DefaultNatives : Natives {
             }
         })
 
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::reflect::Field#loadField", Type.NIL) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::reflect::Field#loadField", NIL) {
             override fun call(vm: VM, args: Array<AnySLValue>, typeArgs: Array<SLType>, receiver: AnySLValue?): AnySLValue {
                 val obj = receiver!!.value as SLClassInstance
                 vm.typeChecker.checkType(Type.ofObject("sunlite::stdlib::reflect::Field"), Type.fromValue(obj), true)
@@ -1121,7 +1275,7 @@ object DefaultNatives : Natives {
                 return SLNil
             }
         })
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::reflect::Field#get", Type.NULLABLE_ANY,arrayOf(),1) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::reflect::Field#get", NULLABLE_ANY,arrayOf(),1) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,
@@ -1137,7 +1291,7 @@ object DefaultNatives : Natives {
                 return SLNil
             }
         })
-        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::reflect::Field#set", Type.NIL,arrayOf(Type.NULLABLE_ANY)) {
+        natives.defineNative(object : SLNativeFunction("sunlite::stdlib::reflect::Field#set", NIL,arrayOf(NULLABLE_ANY)) {
             override fun call(
                 vm: VM,
                 args: Array<AnySLValue>,

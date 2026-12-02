@@ -19,4 +19,9 @@ class SLClassInstance(
             fields.mapValues { it.value.copy() }.toMutableMap()
         )
     }
+
+    companion object {
+        fun <T> getFieldValue(clazz: AnySLValue?, field: String): T = (clazz!!.value as SLClassInstance).fields[field]!!.value.value as T
+    }
+
 }

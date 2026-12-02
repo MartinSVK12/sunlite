@@ -1818,21 +1818,21 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         sunlite.printErr(getStacktrace(e))
     }
 
-    fun runtimeError(kind: VMExceptions, message: String) {
+    fun runtimeError(kind: VMExceptions, message: String?) {
         /*if (stacktrace) {
             Exception("runtime error: $message").printStackTrace()
         }*/
 
         if(noExceptions){
-            throw VMError("InternalError: $message")
+            throw VMError("InternalError: ${message.toString()}")
         }
 
         if(sunlite.debug){
-            sunlite.printErr("Runtime error: $kind: $message")
+            sunlite.printErr("Runtime error: $kind: ${message.toString()}")
         }
 
         sunlite.hadRuntimeError = true
 
-        throwException(kind.name.lowercase().split("_").joinToString("") { it.capitalize() }+": "+message)
+        throwException(kind.name.lowercase().split("_").joinToString("") { it.capitalize() }+": "+message.toString())
     }
 }
