@@ -277,33 +277,13 @@ object DefaultNatives : Natives {
                 typeArgs: Array<SLType>,
                 receiver: AnySLValue?
             ): AnySLValue {
-                val src = args[0].value as String
-                val paths = (args[1].value as SLArray).internal().map { vm.isType<String>(it)!! }
-                val sunlite = Sunlite(vm.sunlite)
-                sunlite.reset()
-                sunlite.path.addAll(paths)
-                sunlite.dontRun = true
-                val errs = mutableListOf<String>()
-                sunlite.compilerDataReceivers.add(object : CompilerDataReceiver {
-                    override fun error(error: CompilerError) {
-                        errs.add("[${error.token.file}, line ${error.token.line}${", ${error.token.pos}"}] Error: ${error.message}")
-                    }
-                })
-                val bytes = mutableListOf<Byte>()
                 try {
-                    sunlite.runString(src, null)
-                        ?.frameStack?.peek()?.closure?.function
-                        ?.write(DataOutputStream(object : OutputStream() {
-                            override fun write(b: Int) {
-                                bytes.add(b.toByte())
-                            }
-                        })) ?: return SLArrayObj.of(vm, STRING, *errs.toTypedArray())
+                    val bytes = vm.compile(
+                        args[0].value as String,
+                        (args[1].value as SLArray).internal().map { vm.isType<String>(it)!! })
                     return SLArrayObj.of(vm, BYTE, *bytes.toTypedArray())
-                } catch (e: Exception) {
-                    if(vm.sunlite.stacktrace){
-                        e.printStackTrace()
-                    }
-                    return SLArrayObj.of(vm, STRING, e.message ?: "Compilation failed.")
+                } catch (e: CompilationException) {
+                    return SLArrayObj.of(vm, STRING, *e.errs.toTypedArray())
                 }
             }
         })
@@ -769,17 +749,7 @@ object DefaultNatives : Natives {
                 receiver: AnySLValue?
             ): AnySLValue {
                 val bytes = (args[0].value as SLArray).internal().map { it.value as Byte }.toByteArray()
-                try {
-                    bytes.inputStream().use { s ->
-                        val program: SLFunction = SLFunction.read(DataInputStream(s), vm)
-                        program.chunk.debugInfo.classData.forEach { (string, data) ->
-                            vm.classes[string] = data
-                        }
-                        return SLClosureObj(SLClosure(program))
-                    }
-                } catch (e: Exception){
-                    return SLNil
-                }
+                return vm.load(bytes) ?: SLNil
             }
         })
 

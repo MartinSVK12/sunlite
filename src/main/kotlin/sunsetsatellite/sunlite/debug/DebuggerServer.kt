@@ -4,8 +4,11 @@ import org.apache.commons.io.IOUtils.writer
 import sunsetsatellite.sunlite.lang.BreakpointListener
 import sunsetsatellite.sunlite.lang.LogEntryReceiver
 import sunsetsatellite.sunlite.lang.Type
+import sunsetsatellite.sunlite.vm.CompilationException
 import sunsetsatellite.sunlite.vm.Disassembler
+import sunsetsatellite.sunlite.vm.UnhandledException
 import sunsetsatellite.sunlite.vm.VM
+import sunsetsatellite.sunlite.vm.VMError
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.PrintWriter
@@ -117,7 +120,18 @@ class DebuggerServer(val vm: VM, val port: Int = 24128): Thread(), BreakpointLis
         }
         commands["eval"] = { clientSocket, writer, args ->
             val code = args.joinToString(" ")
-            writer.println("Work in progress...")
+            try {
+                val bytes = vm.compile("return $code;", vm.sunlite.path)
+                val f = vm.load(bytes) ?: throw CompilationException("Failed to load evaluation expression.")
+                val value = vm.internalCall(f)
+                writer.println("Evaluation result: $value")
+            } catch (e: CompilationException) {
+                writer.println("Compilation failed:\n${e.errs.joinToString("\n")}")
+            } catch (e: VMError){
+                writer.println("VM error: ${e.message}")
+            } catch (e: UnhandledException){
+                writer.println("Evaluation threw: ${e.message}")
+            }
         }
         vm.sunlite.breakpointListeners.add(this)
     }

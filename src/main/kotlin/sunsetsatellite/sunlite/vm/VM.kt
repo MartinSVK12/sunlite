@@ -2,6 +2,8 @@ package sunsetsatellite.sunlite.vm
 
 import sunsetsatellite.sunlite.debug.DebuggerServer
 import sunsetsatellite.sunlite.lang.*
+import sunsetsatellite.sunlite.lang.Type.Companion.BYTE
+import sunsetsatellite.sunlite.lang.Type.Companion.STRING
 import java.io.IOException
 import java.math.BigInteger
 import java.nio.file.Path
@@ -9,6 +11,9 @@ import java.util.*
 import kotlin.collections.filter
 import kotlin.io.path.Path
 import sunsetsatellite.sunlite.vm.VMExceptions.*
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.OutputStream
 
 // todo: more runtime checks
 // todo: check that the signature of overridden function has not changed
@@ -1392,9 +1397,11 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     }
 
     private fun noClassFound(path: String): Nothing? {
+        if(path.contains("sunlite::stdlib")) {
+            throw VMError("Could not find class '$path'!")
+        }
         runtimeError(NO_CLASS,"Could not find class '$path'!")
         return null
-        //throw VMError("Could not find class '$path'!")
     }
 
     fun findModule(name: String): SLModuleObj? {
@@ -1877,5 +1884,53 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
     fun terminate(){
         state = ThreadState.TERMINATED
         debugger?.close()
+    }
+
+    fun compile(
+        src: String,
+        paths: List<String>
+    ): ByteArray {
+        val sunlite = Sunlite(sunlite)
+        sunlite.path.addAll(paths)
+        sunlite.dontRun = true
+        val errs = mutableListOf<String>()
+        sunlite.compilerDataReceivers.add(object : CompilerDataReceiver {
+            override fun error(error: CompilerError) {
+                errs.add("[${error.token.file}, line ${error.token.line}${", ${error.token.pos}"}] Error: ${error.message}")
+            }
+        })
+        val bytes = mutableListOf<Byte>()
+        try {
+            sunlite.runString(src, null)
+                ?.frameStack?.peek()?.closure?.function
+                ?.write(DataOutputStream(object : OutputStream() {
+                    override fun write(b: Int) {
+                        bytes.add(b.toByte())
+                    }
+                })) ?: throw CompilationException(errs)//return SLArrayObj.of(this, STRING, *errs.toTypedArray())
+            return bytes.toByteArray()
+        } catch (e: Exception) {
+            if (sunlite.stacktrace) {
+                e.printStackTrace()
+            }
+            throw CompilationException(errs)
+            //return SLArrayObj.of(this, STRING, e.message ?: "Compilation failed.")
+        }
+    }
+
+    fun load(
+        bytes: ByteArray
+    ): SLClosureObj? {
+        try {
+            bytes.inputStream().use { s ->
+                val program: SLFunction = SLFunction.read(DataInputStream(s), this)
+                program.chunk.debugInfo.classData.forEach { (string, data) ->
+                    classes[string] = data
+                }
+                return SLClosureObj(SLClosure(program))
+            }
+        } catch (e: Exception) {
+            return null
+        }
     }
 }
