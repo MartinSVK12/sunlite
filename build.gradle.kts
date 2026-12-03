@@ -43,3 +43,16 @@ task("lsp", Jar::class) {
     archiveFileName.set("sunlite-lsp.jar")
     with(tasks.jar.get())
 }
+
+task("sldb", Jar::class) {
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    manifest {
+        attributes["Main-Class"] = "sunsetsatellite.sunlite.debug.DebuggerClient"
+        exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
+    }
+    from(configurations.runtimeClasspath.get().map {
+        if (it.isDirectory) it else zipTree(it)
+    })
+    archiveFileName.set("sldb.jar")
+    with(tasks.jar.get())
+}

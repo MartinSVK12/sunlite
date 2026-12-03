@@ -33,6 +33,10 @@ class SLModule(
             env[name] = module
             return module
         }
+        if(name == "sunlite" || (path.toString().contains("sunlite") && path.toString().contains("stdlib"))){
+            throw VMError("Could not find module '$name'!")
+        }
+        vm.runtimeError(VMExceptions.NO_MODULE,"Could not find module '$name'!")
         return null
     }
 
@@ -54,7 +58,13 @@ class SLModule(
         //    return null
         //} else {
             val fullPath = this.path.resolve(path)
-            if(!vm.sunlite.pathExistsFunction.apply(fullPath)) return null
+            if(!vm.sunlite.pathExistsFunction.apply(fullPath)) {
+                if(name == "sunlite" || (path.toString().contains("sunlite") && path.toString().contains("stdlib"))){
+                    throw VMError("Could not load module '$name'!")
+                }
+                vm.runtimeError(VMExceptions.NO_MODULE,"Could not load module '$name'!")
+                return null
+            }
             val module = getModuleNative(vm, path) ?: return null
             return SLModuleObj(module)
         //}
@@ -85,7 +95,7 @@ class SLModule(
 
     fun loadModuleNative(vm: VM){
         if(!vm.sunlite.pathExistsFunction.apply(path)){
-            if(name == "sunlite"){
+            if(name == "sunlite" || (path.toString().contains("sunlite") && path.toString().contains("stdlib"))){
                 throw VMError("Could not load module '$name'!")
             }
             vm.runtimeError(VMExceptions.NO_MODULE,"Could not load module '$name'!")
@@ -94,7 +104,7 @@ class SLModule(
         try {
             val stream: InputStream? = vm.sunlite.readStreamFunction.apply(Path(this.path.toString(), "$name.slc").toString())
             if(stream == null){
-                if(name == "sunlite"){
+                if(name == "sunlite" || (path.toString().contains("sunlite") && path.toString().contains("stdlib"))){
                     throw VMError("Could not load module '$name'!")
                 }
                 vm.runtimeError(VMExceptions.NO_MODULE,"Could not load module '$name'!")
@@ -109,7 +119,7 @@ class SLModule(
                 initializer = SLClosureObj(SLClosure(program))
             }
         } catch (e: Exception){
-            if(name == "sunlite"){
+            if(name == "sunlite" || (path.toString().contains("sunlite") && path.toString().contains("stdlib"))){
                 throw VMError("Could not load module '$name': ${e.message}")
             }
             //throw VMError("Could not load module '$name'", e)
@@ -117,7 +127,7 @@ class SLModule(
             return
         }
         if(initializer == null){
-            if(name == "sunlite"){
+            if(name == "sunlite" || (path.toString().contains("sunlite") && path.toString().contains("stdlib"))){
                 throw VMError("Could not load module '$name'!")
             }
             vm.runtimeError(VMExceptions.NO_MODULE,"Could not load module '$name'!")

@@ -238,11 +238,10 @@ object DefaultNatives : Natives {
                 val src = args[0].value as String
                 val paths = (args[1].value as SLArray).internal().map { vm.isType<String>(it)!! }
                 val sunlite = Sunlite(vm.sunlite)
-                sunlite.reset()
                 sunlite.path.addAll(paths)
                 sunlite.dontRun = true
-                sunlite.logToStdout = true
-                sunlite.debug = true
+                //sunlite.logToStdout = true
+                //sunlite.debug = true
                 val errs = mutableListOf<String>()
                 sunlite.compilerDataReceivers.add(object : CompilerDataReceiver {
                     override fun error(error: CompilerError) {
@@ -978,6 +977,18 @@ object DefaultNatives : Natives {
                 return SLString("")
             }
         })
+
+        natives.makeNative(
+            stdlib("string::Strings#split"),
+            Type.ofArray(STRING),
+            arrayOf(STRING, STRING, INT)
+        ) {
+                vm, args, typeArgs, receiver ->
+            val s = (args[0] as SLString).value
+            val pattern = (args[1] as SLString).value
+            val index = (args[2] as SLInt).value
+            return@makeNative SLArrayObj.of(vm, STRING, *s.split(pattern.toRegex(), index).toTypedArray())
+        }
     }
 
     fun registerMath(natives: NativesContainer) {

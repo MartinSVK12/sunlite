@@ -1,5 +1,6 @@
 package sunsetsatellite.sunlite.vm
 
+import sunsetsatellite.sunlite.debug.DebuggerServer
 import sunsetsatellite.sunlite.lang.*
 import java.io.IOException
 import java.math.BigInteger
@@ -18,18 +19,21 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         INITIALIZED,
         RUNNING,
         SUSPENDED,
+        BREAKPOINT,
         TERMINATED
     }
 
     @Volatile
     var state: ThreadState = ThreadState.UNINITIALIZED
+    @Volatile
+    var previousState: ThreadState = ThreadState.UNINITIALIZED
 
     var name: String = "Main thread"
 
     var ignoreBreakpoints: Boolean = false
     var breakpointHit: Boolean = false
     var continueExecution: Boolean = false
-    var lastBreakpointLine: Int = -1
+    var breakpointLine: Int = -1
 
     var currentException: AnySLValue? = null
     val exceptionStacktrace: Stack<CallFrame> = Stack()
@@ -56,6 +60,8 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
     var depth: Int = 0
     var instCounter: BigInteger = BigInteger.ZERO
+
+    var debugger: DebuggerServer? = null
 
     init {
         globals.clear()
@@ -104,6 +110,69 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
     fun isInitialized(): Boolean {
         return currentFrame != null
+    }
+
+    fun run(): AnySLValue {
+        if(frameStack.empty() || state == ThreadState.UNINITIALIZED){
+            throw VMError("VM uninitialized.")
+        }
+        if(state == ThreadState.SUSPENDED){
+            throw VMError("VM suspended.")
+        }
+        if(state == ThreadState.TERMINATED){
+            return exitingValue ?: SLNil
+        }
+        var fr = frameStack.peek()
+        currentFrame = fr
+
+        while (fr.pc < fr.closure.function.chunk.code.size) {
+            val currentLine = fr.closure.function.chunk.debugInfo.lines[fr.pc]
+            val currentFile = fr.closure.function.chunk.debugInfo.lineData[currentLine] ?: "<unknown>"
+
+            if(currentLine != breakpointLine){
+                breakpointLine = -1
+            }
+
+            if (sunlite.breakpoints[currentFile]?.contains(currentLine) == true && !ignoreBreakpoints) {
+                if (currentLine != breakpointLine && !breakpointHit) {
+                    sunlite.breakpointListeners.forEach { it.breakpointHit(currentLine, currentFile, this) }
+                    breakpointHit = true
+                    breakpointLine = currentLine
+                    if(sunlite.breakpointStrategy == 1) {
+                        previousState = state
+                        state = ThreadState.BREAKPOINT
+                        return SLNil
+                    }
+                }
+                if (breakpointHit && continueExecution) {
+                    breakpointHit = false
+                    continueExecution = false
+                    if(sunlite.breakpointStrategy == 1){
+                        state = previousState
+                        if(state == ThreadState.SUSPENDED){
+                            return SLNil
+                        }
+                    }
+                } else if (breakpointHit) {
+                    if(sunlite.breakpointStrategy == 1) {
+                        return SLNil
+                    }
+                    continue
+                }
+            }
+            tick()
+            if(state == ThreadState.SUSPENDED){
+                return SLNil
+            }
+            fr = currentFrame!!
+            exitingValue?.let {
+                if(sunlite.debug){
+                    sunlite.printDebug("${if(internal) "Internal exit" else "Exit"} value: $it")
+                }
+                return it
+            }
+        }
+        return SLNil
     }
 
     fun tick() {
@@ -402,7 +471,8 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
                     Opcodes.SET_PROP -> {
                         if (fr.peek(1) !is SLClassInstanceObj && fr.peek(1) !is SLClassObj) {
-                            runtimeError(INVALID_OPERATION,"Only classes or class instances have properties (got ${fr.peek(1)}).")
+                            val name = readString(fr).value
+                            runtimeError(INVALID_OPERATION,"Only classes or class instances have properties (tried to set '$name' on ${fr.peek(1)}).")
                             return
                         }
                         if (fr.peek(1) is SLClassObj) {
@@ -421,14 +491,28 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                             val instance = (fr.peek(1) as SLClassInstanceObj).value
                             val name = readString(fr).value
                             val value = fr.pop()
-                            typeChecker.checkType(
-                                instance.fields[name]!!.type,
-                                Type.fromValue(value.value),
-                                true
-                            )
-                            instance.fields[name]!!.value = value
-                            fr.pop()
-                            fr.push(value)
+                            if(instance.fields.containsKey(name)){
+                                typeChecker.checkType(
+                                    instance.fields[name]!!.type,
+                                    Type.fromValue(value.value),
+                                    true
+                                )
+                                instance.fields[name]!!.value = value
+                                fr.pop()
+                                fr.push(value)
+                            } else if(instance.clazz.staticFields.containsKey(name)){
+                                typeChecker.checkType(
+                                    instance.clazz.staticFields[name]!!.type,
+                                    Type.fromValue(value.value),
+                                    true
+                                )
+                                instance.clazz.staticFields[name]!!.value = value
+                                fr.pop()
+                                fr.push(value)
+                            } else {
+                                runtimeError(UNDEFINED_VALUE,"Undefined property '$name'.")
+                                return
+                            }
                         }
                     }
 
@@ -444,7 +528,8 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                                     fr.push(SLNil)
                                     return
                                 }
-                                runtimeError(INVALID_OPERATION,"Only classes or class instances have properties (got ${arg}).")
+                                val name = readString(fr).value
+                                runtimeError(INVALID_OPERATION,"Only classes or class instances have properties (tried to get '$name' from $arg).")
                                 return
                             }
                         }
@@ -466,14 +551,9 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                             if (clazz.staticFields.containsKey(name)) {
                                 fr.pop()
                                 fr.push(clazz.staticFields[name]!!.value)
-                            } else if (modifier?.contains(FunctionModifier.STATIC) == true && modifier.contains(FunctionModifier.NATIVE) && bindMethod(
-		                            fr,
-		                            clazz,
-		                            name
-	                            )
-                            ) {
-
-                            } else if (clazz.methods.containsKey(name) && modifier?.contains(FunctionModifier.STATIC) == true) {
+                            } else if (modifier?.contains(FunctionModifier.STATIC) == true && modifier.contains(FunctionModifier.NATIVE)
+                                && bindMethod(fr, clazz, name)
+                            ) { } else if (clazz.methods.containsKey(name) && modifier?.contains(FunctionModifier.STATIC) == true) {
                                 fr.pop()
                                 fr.push(clazz.methods[name]!!)
                             } else {
@@ -486,11 +566,23 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                             if (instance.fields.containsKey(name)) {
                                 fr.pop()
                                 fr.push(instance.fields[name]!!.value)
+                            } else if (instance.clazz.staticFields.containsKey(name)) {
+                                fr.pop()
+                                fr.push(instance.clazz.staticFields[name]!!.value)
                             } else if (bindMethod(fr, instance.clazz, name)) {
 
                             } else {
-                                runtimeError(UNDEFINED_VALUE,"Undefined property '$name'.")
-                                return
+                                val modifier = instance.clazz.methods[name]?.value?.function?.modifier
+                                val clazz = instance.clazz
+                                if (modifier?.contains(FunctionModifier.STATIC) == true && modifier.contains(FunctionModifier.NATIVE)
+                                    && bindMethod(fr, clazz, name)
+                                ) {  } else if (clazz.methods.containsKey(name) && modifier?.contains(FunctionModifier.STATIC) == true) {
+                                    fr.pop()
+                                    fr.push(clazz.methods[name]!!)
+                                } else {
+                                    runtimeError(UNDEFINED_VALUE,"Undefined property '$name'.")
+                                    return
+                                }
                             }
                         } else if (arg is SLArrayObj) {
                             val instance = arg.value
@@ -741,63 +833,6 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         }
     }
 
-    fun run(): AnySLValue {
-        if(frameStack.empty() || state == ThreadState.UNINITIALIZED){
-            throw VMError("VM uninitialized.")
-        }
-        if(state == ThreadState.SUSPENDED){
-            throw VMError("VM suspended.")
-        }
-        if(state == ThreadState.TERMINATED){
-            return exitingValue ?: SLNil
-        }
-        var fr = frameStack.peek()
-        currentFrame = fr
-
-        while (fr.pc < fr.closure.function.chunk.code.size) {
-            val currentLine = fr.closure.function.chunk.debugInfo.lines[fr.pc]
-            val currentFile = fr.closure.function.chunk.debugInfo.lineData[currentLine] ?: "<unknown>"
-
-            if (sunlite.breakpoints[currentFile]?.contains(currentLine) == true && !ignoreBreakpoints) {
-                if (lastBreakpointLine != currentLine) {
-                    if (!breakpointHit) {
-                        sunlite.breakpointListeners.forEach { it.breakpointHit(currentLine, currentFile, this) }
-                        lastBreakpointLine = currentLine
-                    }
-
-                    breakpointHit = true
-                }
-                if (breakpointHit && continueExecution) {
-                    breakpointHit = false
-                    continueExecution = false
-                } else if (breakpointHit) {
-                    /*if(overrideFunction != null){
-                        val pc = fr.pc
-                        ignoreBreakpoints = true
-                        call(SLClosureObj(SLClosure(overrideFunction!!)),0)
-                        run()
-                        ignoreBreakpoints = false
-                        overrideFunction = null
-                        fr.pc = pc
-                    }*/
-                    continue
-                }
-            }
-            tick()
-            if(state == ThreadState.SUSPENDED){
-                return SLNil
-            }
-            fr = currentFrame!!
-            exitingValue?.let {
-                if(sunlite.debug){
-                    sunlite.printDebug("${if(internal) "Internal exit" else "Exit"} value: $it")
-                }
-                return it
-            }
-        }
-        return SLNil
-    }
-
     fun yield(value: AnySLValue){
         if(state != ThreadState.RUNNING){
             return
@@ -1026,7 +1061,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
     private fun bindMethod(fr: CallFrame, clazz: SLClass, name: String): Boolean {
         if (!clazz.methods.containsKey(name)) {
-            runtimeError(NO_METHOD,"Method '$name' not found in class '${clazz.name}'.")
+            //runtimeError(NO_METHOD,"Method '$name' not found in class '${clazz.name}'.")
             return false
         }
         val receiver = fr.peek(0)
@@ -1342,7 +1377,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         //    } else noClassFound(path)
         //}
         val first = paths.removeFirst()
-        val last = paths.removeLast()
+        if(paths.isNotEmpty()) paths.removeLast()
         var current: SLModule? = findModule(first)?.value ?: return noClassFound(path)
         paths.forEach {
             current = (current!!.findModule(this,it) as? SLModuleObj)?.value ?: return noClassFound(path)
@@ -1763,7 +1798,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         val fr = frameStack.lastOrNull()
         val sb = StringBuilder()
         sb.append("Thread '${name}': ").append(s).append("\n")
-        for (frame in frameStack) {
+        for (frame in (frameStack.clone() as Stack<*>)) {
             try {
                 sb.append("\tat ")
                 sb.append(frame)
@@ -1829,6 +1864,9 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
         if(sunlite.debug){
             sunlite.printErr("Runtime error: $kind: ${message.toString()}")
+            if(sunlite.stacktrace){
+                Exception("Stacktrace: ").printStackTrace()
+            }
         }
 
         sunlite.hadRuntimeError = true

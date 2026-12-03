@@ -1,5 +1,6 @@
 package sunsetsatellite.sunlite.lang
 
+import sunsetsatellite.sunlite.debug.DebuggerServer
 import sunsetsatellite.sunlite.vm.*
 import java.io.*
 import java.nio.file.Path
@@ -14,6 +15,7 @@ import kotlin.time.measureTime
 
 class Sunlite(val args: Array<String>) {
 	constructor(other: Sunlite) : this(arrayOf()) {
+		reset()
 		readFunction = other.readFunction
 		readStreamFunction = other.readStreamFunction
 		writeStreamFunction = other.writeStreamFunction
@@ -38,7 +40,7 @@ class Sunlite(val args: Array<String>) {
     val compilerDataReceivers: MutableList<CompilerDataReceiver> = mutableListOf()
     val breakpointListeners: MutableList<BreakpointListener> = mutableListOf()
 
-    var breakpoints: MutableMap<String, IntArray> = mutableMapOf()
+    var breakpoints: MutableMap<String, MutableList<Int>> = mutableMapOf()
 
     var uninitialized: Boolean = true
 	lateinit var vm: VM
@@ -103,6 +105,7 @@ class Sunlite(val args: Array<String>) {
                 args[2].split(";").forEach {
                     when (it) {
                         "debug" -> debug = true
+	                    "debugger" -> startDebugger = true
                         "trace" -> bytecodeDebug = true
                         "stacktrace" -> stacktrace = true
                         "warnStacktrace" -> warnStacktrace = true
@@ -129,6 +132,7 @@ class Sunlite(val args: Array<String>) {
                 args[2].split(";").forEach {
                     when (it) {
                         "debug" -> debug = true
+	                    "debugger" -> startDebugger = true
                         "trace" -> bytecodeDebug = true
                         "stacktrace" -> stacktrace = true
                         "warnStacktrace" -> warnStacktrace = true
@@ -160,6 +164,7 @@ class Sunlite(val args: Array<String>) {
 
 	fun reset() {
 		debug = false
+		startDebugger = false
 		bytecodeDebug = false
 		stacktrace = false
 		warnStacktrace = false
@@ -324,7 +329,7 @@ class Sunlite(val args: Array<String>) {
 				vm = VM(this, if (args.size == 4) args[3].split(";").toTypedArray() else arrayOf())
 				vm.compiled = true
 				uninitialized = false
-				collector = TypeCollector(this, vm)
+				if(collector == null) collector = TypeCollector(this, vm)
 				val program: SLFunction = SLFunction.read(DataInputStream(it), vm)
 				return run(program)
 			}
@@ -697,6 +702,10 @@ class Sunlite(val args: Array<String>) {
     private fun run(program: SLFunction): VM? {
 		vm.state = VM.ThreadState.INITIALIZED
         vm.call(SLClosureObj(SLClosure(program)), 0)
+	    if(startDebugger){
+		    vm.debugger = DebuggerServer(vm)
+		    vm.debugger?.start()
+	    }
 
         if (!tickMode && !dontRun) {
             val duration = measureTime {
@@ -814,47 +823,6 @@ class Sunlite(val args: Array<String>) {
         logEntryReceivers.forEach { it.err(message.toString()) }
     }
 
-    /*inner class DebuggerServer(val port: Int = 24128): Thread() {
-        private val socket: ServerSocket = ServerSocket(port)
-        val clients: MutableList<ClientHandler> = mutableListOf()
-
-        inner class ClientHandler(val socket: Socket): Thread() {
-            lateinit var reader: BufferedReader
-            lateinit var writer: BufferedWriter
-
-            //val input = socket.getInputStream()
-            //val outputStream = socket.getOutputStream()
-
-            //val reader = BufferedReader(InputStreamReader(input))
-            //val writer = OutputStreamWriter(outputStream)
-
-            override fun run(){
-                reader = BufferedReader(InputStreamReader(socket.getInputStream()))
-                writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
-                while(true){
-
-                }
-                /*reader.close()
-                writer.close()
-                socket.close()*/
-            }
-
-        }
-
-        override fun run() {
-            while (true){
-                val clientSocket = socket.accept()
-                val clientHandler = ClientHandler(clientSocket)
-                clients.add(clientHandler)
-                clientHandler.start()
-            }
-        }
-
-        fun close(){
-            socket.close()
-        }
-    }*/
-
     companion object {
 
 	    const val MAX_COMPILE_STEP = 10;
@@ -869,6 +837,7 @@ class Sunlite(val args: Array<String>) {
     }
 
     var debug: Boolean = false
+	var startDebugger: Boolean = false
 
 	var compileOnly = false
 	var compileDest: String = "./out"
@@ -908,4 +877,6 @@ class Sunlite(val args: Array<String>) {
 	var showTypeCollection: Boolean = false
 
     var useRealThreads: Boolean = true
+
+	var breakpointStrategy: Int = 0
 }

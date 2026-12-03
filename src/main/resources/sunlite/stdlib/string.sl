@@ -11,4 +11,5 @@ class Strings {
     static native func replace(s: String, replace: String, with: String): String
     static native func trim(s: String): String
     static native func find(s: String, pattern: String): String?
+    static native func split(s: String, pattern: String, limit: Int): Array<String>
 }
