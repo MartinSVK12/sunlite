@@ -1873,4 +1873,9 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
 
         throwException(kind.name.lowercase().split("_").joinToString("") { it.capitalize() }+": "+message.toString())
     }
+
+    fun terminate(){
+        state = ThreadState.TERMINATED
+        debugger?.close()
+    }
 }

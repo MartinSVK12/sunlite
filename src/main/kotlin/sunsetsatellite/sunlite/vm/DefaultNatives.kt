@@ -177,7 +177,7 @@ object DefaultNatives : Natives {
                                     threadVm.printStacktrace("InternalError: $e")
                                 }
                                 if(threadVm.state == VM.ThreadState.RUNNING) {
-                                    threadVm.state = VM.ThreadState.TERMINATED
+                                    threadVm.terminate()
                                 }
                             }
                         }
@@ -206,10 +206,7 @@ object DefaultNatives : Natives {
             ): AnySLValue {
                 val thread: SLClassInstance = (receiver as SLClassInstanceObj).value
                 if(thread.fields.containsKey("<vm>")){
-                    VM.threads[thread]?.let {
-                        it.second.state = VM.ThreadState.TERMINATED
-                        it.first?.stop()
-                    }
+	                VM.threads[thread]?.second?.terminate()
                 }
                 return SLNil
             }

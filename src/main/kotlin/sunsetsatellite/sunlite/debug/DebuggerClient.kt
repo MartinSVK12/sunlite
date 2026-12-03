@@ -60,7 +60,6 @@ class DebuggerClient {
 
             if(input == "exit") {
                 stop()
-                receiver?.stop()
                 exitProcess(0)
             }
             if(input.startsWith("reconnect")){
@@ -71,7 +70,6 @@ class DebuggerClient {
                     continue
                 }
                 stop()
-                receiver?.stop()
                 val ip = split[1]
                 val port = split[2].toInt()
                 socket = Socket(ip, port)

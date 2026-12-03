@@ -172,7 +172,7 @@ class DebuggerServer(val vm: VM, val port: Int = 24128): Thread(), BreakpointLis
         socket.close()
         clients.forEach {
             it.writer.println("Connection terminated.")
-            it.close(); it.stop()
+            it.close();
         }
     }
 
