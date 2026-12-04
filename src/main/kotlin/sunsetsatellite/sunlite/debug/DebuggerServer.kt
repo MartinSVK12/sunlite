@@ -129,6 +129,13 @@ class DebuggerServer(val vm: VM, val port: Int = 24128): Thread(), BreakpointLis
                 writer.println("Compilation failed:\n${e.errs.joinToString("\n")}")
             } catch (e: VMError){
                 writer.println("VM error: ${e.message}")
+                if(e.cause != null){
+                    var c: Throwable? = e.cause
+                    while(c?.cause != null){
+                        writer.println("caused by: ${c.cause!!.message}")
+                        c = c.cause
+                    }
+                }
             } catch (e: UnhandledException){
                 writer.println("Evaluation threw: ${e.message}")
             }

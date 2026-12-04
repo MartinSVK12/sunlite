@@ -10,17 +10,22 @@ import kotlin.system.exitProcess
 
 class DebuggerClient {
 
-    var reader: BufferedReader
-    var writer: PrintWriter
-    var socket: Socket
+    lateinit var reader: BufferedReader
+    lateinit var writer: PrintWriter
+    lateinit var socket: Socket
     var receiver: Receiver? = null
 
     constructor(ip: String = "localhost", port: Int = 24128) {
-        socket = Socket(ip, port)
-        writer = PrintWriter(socket.getOutputStream(), true)
-        reader = BufferedReader(InputStreamReader(socket.getInputStream()))
-        receiver = Receiver()
-        receiver?.start()
+        try {
+            socket = Socket(ip, port)
+            writer = PrintWriter(socket.getOutputStream(), true)
+            reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+            receiver = Receiver()
+            receiver?.start()
+        } catch (e: Exception) {
+            println("Could not automatically connect to debugger server!")
+            println(e.message)
+        }
     }
 
     companion object {
@@ -50,7 +55,7 @@ class DebuggerClient {
     }
 
     fun run(){
-        if(socket.isConnected) {
+        if(this::socket.isInitialized && socket.isConnected) {
             println("Connected to debugger at ${socket.inetAddress.hostAddress}:${socket.port}.")
         }
         while(true){
@@ -66,12 +71,12 @@ class DebuggerClient {
                 val split = input.split(" ").toMutableList()
                 if(split.isNotEmpty()) split.removeFirst()
                 if(split.size != 2) {
-                    writer.println("Expected 2 arguments for reconnect command, got only ${split.size}.")
+                    println("Expected 2 arguments for reconnect command, got only ${split.size}.")
                     continue
                 }
                 stop()
-                val ip = split[1]
-                val port = split[2].toInt()
+                val ip = split[0]
+                val port = split[1].toInt()
                 socket = Socket(ip, port)
                 writer = PrintWriter(socket.getOutputStream(), true)
                 reader = BufferedReader(InputStreamReader(socket.getInputStream()))
@@ -82,7 +87,7 @@ class DebuggerClient {
                 receiver?.start()
                 continue
             }
-            if(socket.isClosed || !socket.isConnected || receiver?.isAlive == false){
+            if(!this::socket.isInitialized || socket.isClosed || !socket.isConnected || receiver?.isAlive == false){
                 println("No connection. Use 'reconnect <ip> <port>'.")
                 continue
             }
@@ -91,9 +96,11 @@ class DebuggerClient {
     }
 
     fun stop() {
-        reader.close()
-        writer.close()
-        socket.close()
+        if(this::socket.isInitialized && this::reader.isInitialized && this::writer.isInitialized){
+            reader.close()
+            writer.close()
+            socket.close()
+        }
     }
 
 }

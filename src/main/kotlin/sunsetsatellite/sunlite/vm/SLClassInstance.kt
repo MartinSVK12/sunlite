@@ -22,6 +22,9 @@ class SLClassInstance(
 
     companion object {
         fun <T> getFieldValue(clazz: AnySLValue?, field: String): T = (clazz!!.value as SLClassInstance).fields[field]!!.value.value as T
+        fun setFieldValue(clazz: AnySLValue?, field: String, value: AnySLValue) {
+            (clazz!!.value as SLClassInstance).fields[field]!!.value = value
+        }
     }
 
 }

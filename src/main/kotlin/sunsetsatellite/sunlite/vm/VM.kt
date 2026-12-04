@@ -842,16 +842,16 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         if(state != ThreadState.RUNNING){
             return
         }
-        if(sunlite.debug){
-            if(sunlite.stacktrace){
-                sunlite.printDebug()
-                sunlite.printDebug(getStacktrace("Thread '$name' suspended with value: $value"))
-                //Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
-            } else {
-                sunlite.printDebug("Thread '$name' suspended with value: $value")
-            }
-
-        }
+        //if(sunlite.debug){
+        //    if(sunlite.stacktrace){
+        //        sunlite.printDebug()
+        //        sunlite.printDebug(getStacktrace("Thread '$name' suspended with value: $value"))
+        //        //Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
+        //    } else {
+        //        sunlite.printDebug("Thread '$name' suspended with value: $value")
+        //    }
+        //
+        //}
         state = ThreadState.SUSPENDED
         yieldValue = value
     }
@@ -861,15 +861,15 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
             return null
         }
 	    state = ThreadState.RUNNING
-        if(sunlite.debug){
-            if(sunlite.stacktrace){
-                sunlite.printDebug()
-                sunlite.printDebug(getStacktrace("Thread '$name' resumed with values: $yieldValue, $value"))
-                //Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
-            } else {
-                sunlite.printDebug("Thread '$name' resumed with values: $yieldValue, $value")
-            }
-        }
+        //if(sunlite.debug){
+        //    if(sunlite.stacktrace){
+        //        sunlite.printDebug()
+        //        sunlite.printDebug(getStacktrace("Thread '$name' resumed with values: $yieldValue, $value"))
+        //        //Thread.currentThread().stackTrace.forEach { sunlite.printDebug(it.toString()) }
+        //    } else {
+        //        sunlite.printDebug("Thread '$name' resumed with values: $yieldValue, $value")
+        //    }
+        //}
         frameStack.peek().pop()
         val tuple = SLTuple(this, listOf(Type.fromValue(yieldValue?.value), Type.fromValue(value)))
         tuple.overwrite(arrayOf(yieldValue ?: SLNil, value))
@@ -1727,14 +1727,14 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         if (index < 0) {
             throw UnhandledException(e)
         }
-        if(sunlite.debug){
-            sunlite.printDebug("Exception with depth $index thrown at ${frameStack.getOrNull(index)}!")
-            val message = e.value.fields["message"]?.value.toString()
-            sunlite.printDebug("Exception message: $message")
-            if(sunlite.stacktrace){
-                sunlite.printDebug(getStacktrace("Stacktrace:"))
-            }
-        }
+        //if(sunlite.debug){
+        //    sunlite.printDebug("Exception with depth $index thrown at ${frameStack.getOrNull(index)}!")
+        //    val message = e.value.fields["message"]?.value.toString()
+        //    sunlite.printDebug("Exception message: $message")
+        //    if(sunlite.stacktrace){
+        //        sunlite.printDebug(getStacktrace("Stacktrace:"))
+        //    }
+        //}
         val fr = frameStack[index]
         var closest = Integer.MAX_VALUE
         var exceptionHandler: Map.Entry<IntRange, IntRange>? = null
@@ -1822,7 +1822,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                     sb.append("stack @ ${fr.closure.function.chunk.debugInfo.file}::${fr.closure.function.chunk.debugInfo.name}: ")
                     for (value in fr.stack) {
                         sb.append("[ ")
-                        sb.append(value)
+                        sb.append(value.toString().subSequence(0, value.toString().length.coerceAtMost(100)))
                         sb.append(" ]")
                     }
                     sb.append("\n")
@@ -1837,7 +1837,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
                     sb.append("locals @ ${fr.closure.function.chunk.debugInfo.file}::${fr.closure.function.chunk.debugInfo.name}: ")
                     for (value in fr.locals) {
                         sb.append("[ ")
-                        sb.append(value)
+                        sb.append(value.toString().subSequence(0, value.toString().length.coerceAtMost(100)))
                         sb.append(" ]")
                     }
                     if (fr.locals.isEmpty()) {
@@ -1872,6 +1872,7 @@ class VM(val sunlite: Sunlite, val launchArgs: Array<String>) : NativesContainer
         if(sunlite.debug){
             sunlite.printErr("Runtime error: $kind: ${message.toString()}")
             if(sunlite.stacktrace){
+                sunlite.printErr(getStacktrace("Stacktrace:"))
                 Exception("Stacktrace: ").printStackTrace()
             }
         }

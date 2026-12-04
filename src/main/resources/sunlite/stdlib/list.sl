@@ -8,12 +8,14 @@ interface<T> List implements Iterable {
     func size(): Int
     func isEmpty(): Boolean
     func insert(index: Int, o: Generic<T>): Boolean
+    func set(index: Int, o: Generic<T>): Boolean
     func add(o: Generic<T>): Boolean
     func addAll(list: List<Generic<T>>)
     func remove(o: Generic<T>): Boolean
     func removeAt(index: Int): Boolean
     func clear()
     func get(i: Int): Generic<T>
+    func getOrNull(i: Int): Generic<T>?
     func indexOf(o: Generic<T>): Int
     func contains(o: Generic<T>): Boolean
     func forEach(callback: Function<Generic<T>, Nil>)
@@ -59,7 +61,7 @@ class ArrayList implements List {
 
     init(arr: Array) {
         _a = arrayOf(<Generic<T>> sizeOf(arr));
-        arr.forEach(func(o: Generic<T>){ this.add(o); });
+        Arrays.forEach(arr, func(o: Generic<T>){ this.add(o); });
     }
 
     override func size(): Int { return _l; }
@@ -69,15 +71,26 @@ class ArrayList implements List {
     }
 
     override func insert(index: Int, o: Generic<T>): Boolean {
-        if(_l <= index) return false;
-        if(_l > sizeOf(_a)){
+        if(index > _l or index < 0) {
+            return false;
+        }
+        if(index == _l){
+            return add(o);
+        }
+        if(_l >= sizeOf(_a)){
             inc(_a);
         }
         for(var i: Int = _l; i > index; i = i - 1){
             _a[i] = _a[i - 1];
         }
         _a[index] = o;
-        _l = _l + 1;
+        _l++;
+        return true;
+    }
+
+    override func set(index: Int, o: Generic<T>): Boolean {
+        if(_l <= index or index < 0) return false;
+        _a[index] = o;
         return true;
     }
 
@@ -101,9 +114,14 @@ class ArrayList implements List {
     }
 
     override func removeAt(index: Int): Boolean {
-        if(index != -1){
+        if(index >= 0 and index == _l-1){
+            _l--;
+            dec(_a);
+            return true;
+        }
+        if(index >= 0 and index < _l-1){
             //_a[index] = nil;
-            for(var i: Int = index; i < _l; i = i + 1){
+            for(var i: Int = index; i < _l-1; i = i + 1){
                 _a[i] = _a[i + 1];
             }
             _l = _l - 1;
@@ -115,11 +133,16 @@ class ArrayList implements List {
 
     override func clear() {
         _l = 0;
-        resize(arr,1);
+        resize(_a,1);
     }
 
     override func get(i: Int): Generic<T> {
         return _a[i];
+    }
+
+    override func getOrNull(i: Int): Generic<T>? {
+        if(i < 0 or i >= this.size()) return nil;
+        return get(i);
     }
 
     override func indexOf(o: Generic<T>): Int {

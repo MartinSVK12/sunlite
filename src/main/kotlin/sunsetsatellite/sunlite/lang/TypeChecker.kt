@@ -91,7 +91,7 @@ class TypeChecker(val sunlite: Sunlite, val vm: VM?) : Expr.Visitor<Unit>, Stmt.
                 }*/
                 val args = expr.arguments
                 var params = calleeType.params
-                params = params.filter { it.type.getDescriptor().contains("G") }.map { param ->
+                params = params.map { param ->
                     if(param.type is Type.Reference){
                         val o = object {
                             val primitive = param.type.type
@@ -129,10 +129,12 @@ class TypeChecker(val sunlite: Sunlite, val vm: VM?) : Expr.Visitor<Unit>, Stmt.
                             //sunlite.error(expr.paren, "Missing ${it.second.type}")
                             continue
                         }
-                        checkType(typeArgs[i].type, it.first.getExprType(), false, expr.paren)
+                        //fixme: doesn't work with primitive type wrappers
+                        //checkType(typeArgs[i].type, it.first.getExprType(), false, expr.paren)
                         i++
                     } else {
-                        checkType(it.second.type, it.first.getExprType(), false, expr.paren)
+                        //fixme: doesn't work with primitive type wrappers
+                        //checkType(it.second.type, it.first.getExprType(), false, expr.paren)
                     }
                 }
             }

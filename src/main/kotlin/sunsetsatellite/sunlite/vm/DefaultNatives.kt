@@ -16,14 +16,20 @@ import sunsetsatellite.sunlite.lang.Type.Companion.NULLABLE_ANY
 import sunsetsatellite.sunlite.lang.Type.Companion.OBJECT
 import sunsetsatellite.sunlite.lang.Type.Companion.STRING
 import sunsetsatellite.sunlite.lang.Type.Companion.TUPLE
+import java.io.BufferedReader
+import java.io.BufferedWriter
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.FileReader
+import java.io.FileWriter
 import java.io.IOException
 import java.io.OutputStream
+import java.nio.file.CopyOption
+import java.nio.file.Files
 import kotlin.concurrent.thread
 import kotlin.io.path.Path
 import kotlin.math.*
@@ -381,6 +387,33 @@ object DefaultNatives : Natives {
         }
 
         natives.makeNative(
+            stdlib("io::File#delete"),
+            BOOLEAN
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val path = SLClassInstance.getFieldValue<String>(receiver, "path")
+
+            return@makeNative SLBool.of(File(path).delete())
+        }
+
+        natives.makeNative(
+            stdlib("io::File#move"),
+            BOOLEAN, arrayOf(STRING)
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val path = SLClassInstance.getFieldValue<String>(receiver, "path")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR){
+                val newPath = Files.move(Path(path),Path(args[0].value as String))
+                SLClassInstance.setFieldValue(receiver, "path", SLString(newPath.toString()))
+                return@makeNative SLBool.of(true)
+            }
+
+            return@makeNative SLBool.of(false)
+        }
+
+        natives.makeNative(
             stdlib("io::FileInputStream#open"),
             NIL, arrayOf(Type.ofObject(stdlib("io::File"))))
         {
@@ -460,6 +493,118 @@ object DefaultNatives : Natives {
             val javaStream = SLClassInstance.getFieldValue<FileOutputStream>(receiver, "<stream>")
             protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
                 javaStream.write((args[0].value as Byte).toInt())
+            }
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileReader#open"),
+            NIL, arrayOf(Type.ofObject(stdlib("io::File"))))
+        {
+                vm, args, typeArgs, receiver ->
+            val reader = receiver!!.value as SLClassInstance
+            val path = SLClassInstance.getFieldValue<String>(args[0], "path")
+
+            protectedFrom<FileNotFoundException>(vm, VMExceptions.IO_ERROR) {
+                reader.fields["<stream>"] = SLField(Type.UNKNOWN, SLForeignObject(BufferedReader(FileReader(path))))
+            }
+
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileReader#close"),
+            NIL
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val javaReader = SLClassInstance.getFieldValue<BufferedReader>(receiver, "<stream>")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+                javaReader.close()
+                (receiver!!.value as SLClassInstance).fields["closed"]!!.value = SLBool.TRUE
+            }
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileReader#read0"),
+            Type.nullable(STRING))
+        {
+                vm, args, typeArgs, receiver ->
+            val javaReader = SLClassInstance.getFieldValue<BufferedReader>(receiver, "<stream>")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+                val short = javaReader.read()
+                if(short == -1) return@makeNative SLNil
+                return@makeNative SLString(short.toChar().toString())
+            }
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileReader#readLine0"),
+            Type.nullable(STRING))
+        {
+                vm, args, typeArgs, receiver ->
+            val javaReader = SLClassInstance.getFieldValue<BufferedReader>(receiver, "<stream>")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+	            val line = javaReader.readLine() ?: return@makeNative SLNil
+	            return@makeNative SLString(line)
+            }
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileReader#readAllLines0"),
+            Type.nullable(Type.ofArray(STRING)))
+        {
+                vm, args, typeArgs, receiver ->
+            val javaReader = SLClassInstance.getFieldValue<BufferedReader>(receiver, "<stream>")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+                val line = javaReader.readLines()
+                return@makeNative SLArrayObj.of(vm, STRING, *line.toTypedArray())
+            }
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileWriter#open"),
+            NIL, arrayOf(Type.ofObject(stdlib("io::File"))))
+        {
+                vm, args, typeArgs, receiver ->
+            val writer = receiver!!.value as SLClassInstance
+            val path = SLClassInstance.getFieldValue<String>(args[0], "path")
+
+            protectedFrom<FileNotFoundException>(vm, VMExceptions.IO_ERROR) {
+                writer.fields["<stream>"] = SLField(Type.UNKNOWN, SLForeignObject(BufferedWriter(FileWriter(path))))
+            }
+
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileWriter#close"),
+            NIL
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val javaWriter = SLClassInstance.getFieldValue<BufferedReader>(receiver, "<stream>")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+                javaWriter.close()
+                (receiver!!.value as SLClassInstance).fields["closed"]!!.value = SLBool.TRUE
+            }
+            return@makeNative SLNil
+        }
+
+        natives.makeNative(
+            stdlib("io::FileWriter#write0"),
+            NIL, arrayOf(STRING)
+        )
+        {
+                vm, args, typeArgs, receiver ->
+            val javaWriter = SLClassInstance.getFieldValue<BufferedWriter>(receiver, "<stream>")
+            protectedFrom<IOException>(vm, VMExceptions.IO_ERROR) {
+                javaWriter.write(args[0].value as String)
+                return@makeNative SLNil
             }
             return@makeNative SLNil
         }
